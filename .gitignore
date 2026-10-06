@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build & test output
+dist/
+coverage/
+
+# Nx
+.nx/
+
+# Environment (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# AI assistant (local only, not published)
+CLAUDE.md
+CONTEXT.md

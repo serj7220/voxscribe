@@ -1,0 +1,5 @@
+# Generated / vendored
+pnpm-lock.yaml
+dist/
+coverage/
+.nx/
