@@ -133,3 +133,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
   4xx ApiError responses once routes accept request bodies (M2/M3).
 - pino-http: `customLogLevel` (4xx → warn, 5xx → error) and `redact` for `cookie` /
   `authorization` headers before auth lands (M4).
+- web: favicon (currently `/favicon.ico` → 404 in the console) and a route `ErrorBoundary`
+  instead of React Router's default error screen (M7).
