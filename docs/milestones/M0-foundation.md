@@ -108,13 +108,13 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 
 ## Definition of Done
 
-- [ ] `pnpm install && pnpm dev` works on Windows PowerShell from a fresh clone
-- [ ] Web page shows API health (status + version) through the Vite proxy
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format:check` — all green
-- [ ] Commit hooks work (lint-staged, commitlint)
-- [ ] CI green on the PR
-- [ ] README + ADR-0001 in place
-- [ ] No secrets committed; `.env` ignored
+- [x] `pnpm install && pnpm dev` works on Windows PowerShell from a fresh clone
+- [x] Web page shows API health (status + version) through the Vite proxy
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format:check` — all green
+- [x] Commit hooks work (lint-staged, commitlint)
+- [x] CI green on the PR
+- [x] README + ADR-0001 in place
+- [x] No secrets committed; `.env` ignored
 
 ## Out of scope for M0
 
