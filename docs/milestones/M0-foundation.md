@@ -135,3 +135,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `authorization` headers before auth lands (M4).
 - web: favicon (currently `/favicon.ico` → 404 in the console) and a route `ErrorBoundary`
   instead of React Router's default error screen (M7).
+- CI: pin third-party actions to commit SHAs and let Dependabot (or Renovate) bump them together
+  with npm dependencies; consider persisting the Nx cache (`.nx/cache`) between runs (M8).
