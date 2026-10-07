@@ -127,8 +127,6 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Upgrade to TypeScript 7 (native compiler) once `typescript-eslint` supports it (currently peer `<6.1.0`).
 - Upgrade to ESLint 10 once `eslint-plugin-react` and `eslint-plugin-jsx-a11y` support it
   (or switch to `@eslint-react/eslint-plugin`).
-- Phase 4 uses **tsdown** instead of tsup (tsup is no longer maintained; tsdown is its official
-  successor on Rolldown). Record the choice in ADR-0001 or a separate ADR.
 - Error handler: map client errors (`http-errors` with `status < 500`, e.g. invalid JSON body) to
   4xx ApiError responses once routes accept request bodies (M2/M3).
 - pino-http: `customLogLevel` (4xx → warn, 5xx → error) and `redact` for `cookie` /
