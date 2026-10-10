@@ -168,3 +168,6 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - Map an upstream 4xx caused by the file itself (OpenAI rejects corrupt/unsupported audio) to a
   client error (e.g. 422) instead of 502 `UPSTREAM_ERROR`.
+- Long recordings: `gpt-4o-transcribe` has 2,000 max output tokens (~10–15 min of speech), so a
+  file within 25 MB can come back truncated. M3 (server ffmpeg): split audio into chunks and join
+  the transcripts, or at least detect and report truncation.

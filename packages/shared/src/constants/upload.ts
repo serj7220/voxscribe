@@ -2,6 +2,10 @@
  * Largest file the API accepts: OpenAI's transcription endpoint rejects uploads above 25 MB,
  * so anything bigger would fail upstream after a slow upload. Checked on both sides —
  * in the browser before sending and by the API's upload middleware.
+ *
+ * Other `gpt-4o-transcribe` limits (OpenAI docs, checked 2026-10-10): no documented maximum
+ * duration, but a 16,000-token context window and 2,000 max output tokens — roughly 10–15 minutes
+ * of continuous speech, so a longer recording that fits into 25 MB may come back truncated.
  */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
