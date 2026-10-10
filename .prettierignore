@@ -3,3 +3,6 @@ pnpm-lock.yaml
 dist/
 coverage/
 .nx/
+
+# Local Claude Code settings (ignored by a global git ignore, which Prettier doesn't read)
+.claude/settings.local.json
