@@ -1,5 +1,9 @@
-import { ApiErrorSchema } from '@voxscribe/shared';
+import { type ApiErrorCode, ApiErrorSchema } from '@voxscribe/shared';
 import type { z } from 'zod';
+
+/** Codes from the API plus the ones the client assigns when there is no valid ApiError body. */
+export type ApiRequestErrorCode =
+  ApiErrorCode | 'HTTP_ERROR' | 'INVALID_RESPONSE' | 'NETWORK_ERROR';
 
 /**
  * Thrown for every failed API call. Named `ApiRequestError` rather than `ApiError`, which is
@@ -9,9 +13,9 @@ export class ApiRequestError extends Error {
   override readonly name = 'ApiRequestError';
 
   constructor(
+    /** HTTP status, or `0` when no response arrived. */
     readonly status: number,
-    /** `code` from the ApiError body, or a client-side code when there was no valid body. */
-    readonly code: string,
+    readonly code: ApiRequestErrorCode,
     message: string,
     readonly requestId?: string,
   ) {
@@ -22,13 +26,26 @@ export class ApiRequestError extends Error {
 /**
  * Calls `/api{path}` and validates the response with `schema`, so components only ever see data
  * that matches the shared contract. Errors are normalised to `ApiRequestError`.
+ *
+ * `FormData` bodies are passed through as is: the browser sets `Content-Type` with the
+ * multipart boundary itself, so it must not be set manually.
  */
 export async function apiFetch<TSchema extends z.ZodType>(
   path: string,
   schema: TSchema,
   init?: RequestInit,
 ): Promise<z.output<TSchema>> {
-  const response = await fetch(`/api${path}`, init);
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, init);
+  } catch (error) {
+    // A cancelled request (e.g. TanStack Query aborting a stale query) is not a network failure.
+    if (init?.signal?.aborted) {
+      throw error;
+    }
+    throw new ApiRequestError(0, 'NETWORK_ERROR', 'Could not reach the server');
+  }
+
   // A body that isn't JSON (e.g. a proxy error page) is treated as missing.
   const body: unknown = await response.json().catch(() => undefined);
 
