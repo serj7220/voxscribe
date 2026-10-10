@@ -3,15 +3,26 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
+import { HttpError } from '../lib/http-error';
+import { UpstreamError, UpstreamTimeoutError } from '../providers/transcription';
 import { errorHandler } from './error-handler';
 import { requestId } from './request-id';
 
-// A minimal app with a route that throws: createApp() has no such route, and adding a test-only
-// hook to it just for this case isn't worth it.
+// A minimal app with routes that throw: createApp() has no such routes, and adding test-only
+// hooks to it just for these cases isn't worth it.
 const app = express()
   .use(requestId)
   .get('/boom', () => {
     throw new Error('secret database details');
+  })
+  .get('/client-error', () => {
+    throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported file type.');
+  })
+  .get('/upstream', () => {
+    throw new UpstreamError('openai', 'OpenAI request failed: status 401');
+  })
+  .get('/upstream-timeout', () => {
+    throw new UpstreamTimeoutError('openai', 'OpenAI request timed out');
   })
   .use(errorHandler);
 
@@ -32,5 +43,25 @@ describe('errorHandler', () => {
 
     expect(response.text).not.toContain('secret database details');
     expect(response.text).not.toContain('at ');
+  });
+
+  it('returns an HttpError with its status, code and message', async () => {
+    const response = await request(app).get('/client-error').expect(415);
+
+    expect(ApiErrorSchema.parse(response.body).error).toMatchObject({
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      message: 'Unsupported file type.',
+    });
+  });
+
+  it.each([
+    ['/upstream', 502, 'UPSTREAM_ERROR'],
+    ['/upstream-timeout', 504, 'UPSTREAM_TIMEOUT'],
+  ])('maps %s to %i %s with a generic message', async (path, status, code) => {
+    const response = await request(app).get(path).expect(status);
+
+    const body = ApiErrorSchema.parse(response.body);
+    expect(body.error.code).toBe(code);
+    expect(body.error.message).not.toContain('OpenAI');
   });
 });

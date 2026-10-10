@@ -171,3 +171,6 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Long recordings: `gpt-4o-transcribe` has 2,000 max output tokens (~10–15 min of speech), so a
   file within 25 MB can come back truncated. M3 (server ffmpeg): split audio into chunks and join
   the transcripts, or at least detect and report truncation.
+- Graceful shutdown waits only `SHUTDOWN_TIMEOUT_MS` (10 s), while a synchronous transcription can
+  take up to `TRANSCRIBE_TIMEOUT_MS` (120 s) — a deploy kills in-flight requests. Revisit with async
+  jobs (M3) and the deploy setup (M5).
