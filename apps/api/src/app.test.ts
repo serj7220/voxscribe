@@ -4,8 +4,13 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
+import { createFakeTranscriptionProvider } from './providers/transcription/fake';
 
-const app = createApp({ logger: pino({ level: 'silent' }), version: '1.2.3-test' });
+const app = createApp({
+  logger: pino({ level: 'silent' }),
+  version: '1.2.3-test',
+  transcriptionProvider: createFakeTranscriptionProvider(),
+});
 
 describe('GET /api/health', () => {
   it('returns 200 with a body matching the shared schema', async () => {
