@@ -4,13 +4,20 @@
 
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
-> **Status: 🚧 work in progress.** The foundation (monorepo, API, web app, CI) is in place;
-> transcription is coming in the next milestones — see the [roadmap](#roadmap).
+> **Status: 🚧 work in progress.** Audio transcription works end to end; translation, summaries,
+> video and sign-in are coming in the next milestones — see the [roadmap](#roadmap).
+
+## Features
+
+- Upload an audio file (mp3, wav, m4a, webm, ogg, flac; up to 25 MB) and get a transcript
+  via OpenAI `gpt-4o-transcribe` (the model detects the spoken language; tested with English)
+- Friendly error messages for unsupported or too large files, provider failures and timeouts
+- Fake transcription provider: the app runs locally without an API key and without network
 
 ## Planned features
 
-- Upload audio or video; audio is extracted in the browser (ffmpeg.wasm) with a server-side fallback
-- Transcription with OpenAI `gpt-4o-transcribe`
+- Upload video; audio is extracted in the browser (ffmpeg.wasm) with a server-side fallback
+- Choosing the source language of the recording
 - Optional translation and summary into any supported language with Claude
 - Long files processed as background jobs with live progress (Server-Sent Events)
 - Sign-in via SSO (OpenID Connect) and budget protection for paid AI calls
@@ -18,18 +25,18 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 
 ## Tech stack
 
-| Area      | Choice                                                                                  |
-| --------- | --------------------------------------------------------------------------------------- |
-| Monorepo  | pnpm workspaces, Nx (task runner and cache)                                             |
-| Language  | TypeScript (strict) everywhere, ESM                                                     |
-| Web       | React 19, Vite, React Router, TanStack Query, Tailwind CSS v4                           |
-| API       | Node.js 24, Express 5, pino, tsdown                                                     |
-| Contract  | zod schemas in `@voxscribe/shared`, validated on both sides of every call               |
-| Testing   | Vitest, React Testing Library, supertest                                                |
-| Quality   | ESLint (typescript-eslint, type-aware), Prettier, husky + lint-staged, commitlint       |
-| CI        | GitHub Actions                                                                          |
-| Hosting\* | Docker on a Hetzner server behind Caddy, DNS via Cloudflare                             |
-| AI\*      | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API for translation and summaries |
+| Area      | Choice                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------- |
+| Monorepo  | pnpm workspaces, Nx (task runner and cache)                                               |
+| Language  | TypeScript (strict) everywhere, ESM                                                       |
+| Web       | React 19, Vite, React Router, TanStack Query, Tailwind CSS v4                             |
+| API       | Node.js 24, Express 5, pino, tsdown                                                       |
+| Contract  | zod schemas in `@voxscribe/shared`, validated on both sides of every call                 |
+| Testing   | Vitest, React Testing Library, supertest                                                  |
+| Quality   | ESLint (typescript-eslint, type-aware), Prettier, husky + lint-staged, commitlint         |
+| CI        | GitHub Actions                                                                            |
+| Hosting\* | Docker on a Hetzner server behind Caddy, DNS via Cloudflare                               |
+| AI        | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API\* for translation and summaries |
 
 \* Planned, not implemented yet.
 
@@ -73,8 +80,42 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open http://localhost:5173 — the page shows the API status and version. The API itself runs on
-http://localhost:3000 (`GET /api/health`).
+Open http://localhost:5173, pick an audio file and press **Transcribe**. The API itself runs on
+http://localhost:3000 (`GET /api/health`, `POST /api/transcribe`).
+
+Out of the box `.env` uses the **fake** transcription provider: no API key, no network, no cost — it
+returns a placeholder text that describes the uploaded file. Automated tests and CI use it as well.
+
+### Real transcription with OpenAI
+
+Set two variables in `.env` and restart `pnpm dev`:
+
+```sh
+TRANSCRIPTION_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+```
+
+The key stays on the server — the browser only talks to `/api`. If `openai` is selected without a
+key, the API refuses to start and says which variable is missing. Why providers sit behind an
+interface: [ADR-0002](docs/adr/0002-ai-providers-behind-interfaces.md).
+
+### Environment variables
+
+Read by the API from the root `.env` and validated at startup (the process exits on invalid values).
+
+| Variable                  | Default             | Description                                                              |
+| ------------------------- | ------------------- | ------------------------------------------------------------------------ |
+| `PORT`                    | `3000`              | API port                                                                 |
+| `LOG_LEVEL`               | `info`              | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` |
+| `NODE_ENV`                | `development`       | `production` switches logs from pretty output to JSON                    |
+| `TRANSCRIPTION_PROVIDER`  | `openai`\*\*        | `openai` or `fake`                                                       |
+| `OPENAI_API_KEY`          | —                   | Required when `TRANSCRIPTION_PROVIDER=openai`                            |
+| `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-transcribe` | OpenAI speech-to-text model                                              |
+| `TRANSCRIBE_TIMEOUT_MS`   | `120000`            | Timeout of one transcription call; the client gets 504 after it          |
+| `ANTHROPIC_API_KEY`       | —                   | Not used yet (M2)                                                        |
+
+\*\* `.env.example` sets `fake` for local runs. The code default is `openai`, so a production server
+with a missing setting fails at startup instead of silently returning fake transcripts.
 
 ## Scripts
 
@@ -95,7 +136,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 ## Roadmap
 
 - [x] **M0** Foundation — monorepo, tooling, API health, web shell, CI
-- [ ] **M1** Walking skeleton
+- [x] **M1** Walking skeleton — audio upload → OpenAI transcript in the browser
 - [ ] **M2** Languages & modes — translation and summary
 - [ ] **M3** Video, async jobs, SSE progress
 - [ ] **M4** SSO & budget protection

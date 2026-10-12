@@ -149,13 +149,13 @@ src/providers/transcription/
 
 ## Definition of Done
 
-- [ ] Real mp3 → real English transcript in the browser via `gpt-4o-transcribe`
-- [ ] With `TRANSCRIPTION_PROVIDER=fake` the whole app works without a key and without network;
+- [x] Real mp3 → real English transcript in the browser via `gpt-4o-transcribe`
+- [x] With `TRANSCRIPTION_PROVIDER=fake` the whole app works without a key and without network;
       a fresh clone with the copied `.env.example` starts as before
-- [ ] All error cases return the `ApiError` shape with a proper HTTP status and a friendly UI message
+- [x] All error cases return the `ApiError` shape with a proper HTTP status and a friendly UI message
 - [ ] `pnpm lint`, `typecheck`, `test`, `build`, `format:check` — green; CI green on the PR (CI uses the fake provider)
-- [ ] No transcript text, file names or secrets in logs
-- [ ] README updated, ADR-0002 in place
+- [x] No transcript text, file names or secrets in logs
+- [x] README updated, ADR-0002 in place
 
 ## Out of scope for M1
 
@@ -170,7 +170,8 @@ _(Claude Code: add ideas here instead of implementing them.)_
   client error (e.g. 422) instead of 502 `UPSTREAM_ERROR`.
 - Long recordings: `gpt-4o-transcribe` has 2,000 max output tokens (~10–15 min of speech), so a
   file within 25 MB can come back truncated. M3 (server ffmpeg): split audio into chunks and join
-  the transcripts, or at least detect and report truncation.
+  the transcripts, or at least detect and report truncation. Manual check in Phase 5: a 6 min 25 s
+  English mp3 came back complete in ~12 s; the limit is still untested on 10+ min recordings.
 - Graceful shutdown waits only `SHUTDOWN_TIMEOUT_MS` (10 s), while a synchronous transcription can
   take up to `TRANSCRIBE_TIMEOUT_MS` (120 s) — a deploy kills in-flight requests. Revisit with async
   jobs (M3) and the deploy setup (M5).
