@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadEnv } from './env';
 
+const KEYS = { OPENAI_API_KEY: 'sk-test', ANTHROPIC_API_KEY: 'sk-ant-test' };
+const FAKES = { TRANSCRIPTION_PROVIDER: 'fake', LLM_PROVIDER: 'fake' };
+
 function mockExit() {
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
     throw new Error('process.exit called');
@@ -16,7 +19,7 @@ describe('loadEnv', () => {
   });
 
   it('applies defaults', () => {
-    expect(loadEnv({ OPENAI_API_KEY: 'sk-test' })).toEqual({
+    expect(loadEnv(KEYS)).toEqual({
       NODE_ENV: 'development',
       PORT: 3000,
       LOG_LEVEL: 'info',
@@ -24,25 +27,35 @@ describe('loadEnv', () => {
       OPENAI_API_KEY: 'sk-test',
       OPENAI_TRANSCRIBE_MODEL: 'gpt-4o-transcribe',
       TRANSCRIBE_TIMEOUT_MS: 120_000,
+      LLM_PROVIDER: 'anthropic',
+      ANTHROPIC_API_KEY: 'sk-ant-test',
+      ANTHROPIC_MODEL: 'claude-sonnet-5',
+      LLM_TIMEOUT_MS: 120_000,
+      LLM_MAX_OUTPUT_TOKENS: 8000,
+      TRANSLATION_CHUNK_CHARS: 12_000,
+      TRANSLATION_CONCURRENCY: 3,
     });
   });
 
   it('coerces numbers from strings', () => {
     const env = loadEnv({
-      TRANSCRIPTION_PROVIDER: 'fake',
+      ...FAKES,
       PORT: '8080',
       TRANSCRIBE_TIMEOUT_MS: '5000',
+      TRANSLATION_CHUNK_CHARS: '3000',
     });
 
     expect(env.PORT).toBe(8080);
     expect(env.TRANSCRIBE_TIMEOUT_MS).toBe(5000);
+    expect(env.TRANSLATION_CHUNK_CHARS).toBe(3000);
   });
 
-  it('accepts the fake provider without an API key', () => {
-    const env = loadEnv({ TRANSCRIPTION_PROVIDER: 'fake' });
+  it('accepts the fake providers without API keys', () => {
+    const env = loadEnv(FAKES);
 
-    expect(env.TRANSCRIPTION_PROVIDER).toBe('fake');
+    expect(env).toMatchObject(FAKES);
     expect(env).not.toHaveProperty('OPENAI_API_KEY');
+    expect(env).not.toHaveProperty('ANTHROPIC_API_KEY');
   });
 
   it.each([
@@ -51,18 +64,46 @@ describe('loadEnv', () => {
   ])('exits when the OpenAI key is %s for the openai provider', (_case, source) => {
     const { exit, stderr } = mockExit();
 
-    expect(() => loadEnv(source)).toThrow('process.exit called');
+    expect(() => loadEnv({ LLM_PROVIDER: 'fake', ...source })).toThrow('process.exit called');
     expect(exit).toHaveBeenCalledWith(1);
     expect(stderr).toHaveBeenCalledWith(
       expect.stringMatching(/Set TRANSCRIPTION_PROVIDER=fake[\s\S]*at OPENAI_API_KEY/),
     );
   });
 
+  it.each([
+    ['missing', {}],
+    ['empty', { ANTHROPIC_API_KEY: '' }],
+  ])('exits when the Anthropic key is %s for the anthropic provider', (_case, source) => {
+    const { exit, stderr } = mockExit();
+
+    expect(() => loadEnv({ TRANSCRIPTION_PROVIDER: 'fake', ...source })).toThrow(
+      'process.exit called',
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/Set LLM_PROVIDER=fake[\s\S]*at ANTHROPIC_API_KEY/),
+    );
+  });
+
+  it('reports both missing keys at once', () => {
+    const { stderr } = mockExit();
+
+    expect(() => loadEnv({})).toThrow('process.exit called');
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/OPENAI_API_KEY[\s\S]*ANTHROPIC_API_KEY/),
+    );
+  });
+
   it('exits with a readable message on invalid input', () => {
     const { exit, stderr } = mockExit();
 
-    expect(() => loadEnv({ PORT: 'not-a-port', LOG_LEVEL: 'loud' })).toThrow('process.exit called');
+    expect(() =>
+      loadEnv({ ...FAKES, PORT: 'not-a-port', LOG_LEVEL: 'loud', TRANSLATION_CONCURRENCY: '0' }),
+    ).toThrow('process.exit called');
     expect(exit).toHaveBeenCalledWith(1);
-    expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/PORT[\s\S]*LOG_LEVEL/));
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(/PORT[\s\S]*LOG_LEVEL[\s\S]*TRANSLATION_CONCURRENCY/),
+    );
   });
 });

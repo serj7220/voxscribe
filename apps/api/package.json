@@ -16,6 +16,7 @@
     "name": "api"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@voxscribe/shared": "workspace:*",
     "express": "^5.2.1",
     "multer": "^2.4.0",

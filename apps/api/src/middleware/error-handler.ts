@@ -2,7 +2,7 @@ import type { ApiError, ApiErrorCode } from '@voxscribe/shared';
 import type { ErrorRequestHandler } from 'express';
 
 import { HttpError } from '../lib/http-error';
-import { UpstreamError, UpstreamTimeoutError } from '../providers/transcription';
+import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
 import { getRequestId } from './request-id';
 
 interface ErrorResponse {

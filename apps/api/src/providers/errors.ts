@@ -1,4 +1,9 @@
 /**
+ * Provider-neutral errors shared by every AI provider (transcription, LLM). Routes and the error
+ * handler depend on these, never on vendor SDK errors.
+ */
+
+/**
  * The vendor returned an error or could not be reached. `cause` keeps the original error for
  * the log; the message never contains credentials.
  */
@@ -21,9 +26,9 @@ export class UpstreamTimeoutError extends UpstreamError {
 }
 
 /**
- * The call was cancelled through `TranscriptionInput.signal` (the client went away).
+ * The call was cancelled through the input's `signal` (the client went away).
  * Not a failure of the vendor, so it is deliberately not an `UpstreamError`.
  */
-export class TranscriptionAbortedError extends Error {
-  override readonly name = 'TranscriptionAbortedError';
+export class ProviderAbortedError extends Error {
+  override readonly name = 'ProviderAbortedError';
 }

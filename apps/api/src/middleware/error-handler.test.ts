@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { HttpError } from '../lib/http-error';
-import { UpstreamError, UpstreamTimeoutError } from '../providers/transcription';
+import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
 import { errorHandler } from './error-handler';
 import { requestId } from './request-id';
 

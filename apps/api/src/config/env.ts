@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const positiveInt = z.coerce.number().int().positive();
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -7,33 +9,67 @@ export const EnvSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
-    // `openai` by default, so a misconfigured production server fails at startup instead of
-    // silently answering with fake transcripts. `.env.example` sets `fake` for local runs.
+    // Real providers by default, so a misconfigured production server fails at startup instead
+    // of silently answering with fake output. `.env.example` sets `fake` for local runs.
     TRANSCRIPTION_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_TRANSCRIBE_MODEL: z.string().min(1).default('gpt-4o-transcribe'),
-    TRANSCRIBE_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+    TRANSCRIBE_TIMEOUT_MS: positiveInt.default(120_000),
+    LLM_PROVIDER: z.enum(['anthropic', 'fake']).default('anthropic'),
+    ANTHROPIC_API_KEY: z.string().optional(),
+    // Configurable so a cheaper model (e.g. `claude-haiku-4-5`) can be compared later.
+    ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-5'),
+    LLM_TIMEOUT_MS: positiveInt.default(120_000),
+    LLM_MAX_OUTPUT_TOKENS: positiveInt.default(8000),
+    TRANSLATION_CHUNK_CHARS: positiveInt.default(12_000),
+    TRANSLATION_CONCURRENCY: positiveInt.max(10).default(3),
   })
-  // Reshape into a union on TRANSCRIPTION_PROVIDER: after checking `=== 'openai'`, TypeScript
+  // Reshape into unions on the provider variables: after checking `=== 'openai'`, TypeScript
   // knows OPENAI_API_KEY is a string, so consumers need no second runtime check.
-  .transform(({ TRANSCRIPTION_PROVIDER, OPENAI_API_KEY, ...rest }, ctx) => {
-    if (TRANSCRIPTION_PROVIDER === 'fake') {
-      return { ...rest, TRANSCRIPTION_PROVIDER };
-    }
-    // An empty value (`OPENAI_API_KEY=` copied from .env.example) counts as missing.
-    if (!OPENAI_API_KEY) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['OPENAI_API_KEY'],
-        message:
-          'Required when TRANSCRIPTION_PROVIDER=openai. Set TRANSCRIPTION_PROVIDER=fake to run without a key.',
-      });
-      return z.NEVER;
-    }
-    return { ...rest, TRANSCRIPTION_PROVIDER, OPENAI_API_KEY };
-  });
+  .transform(
+    ({ TRANSCRIPTION_PROVIDER, OPENAI_API_KEY, LLM_PROVIDER, ANTHROPIC_API_KEY, ...rest }, ctx) => {
+      // An empty value (`OPENAI_API_KEY=` copied from .env.example) counts as missing.
+      const transcription =
+        TRANSCRIPTION_PROVIDER === 'fake'
+          ? { TRANSCRIPTION_PROVIDER }
+          : OPENAI_API_KEY
+            ? { TRANSCRIPTION_PROVIDER, OPENAI_API_KEY }
+            : undefined;
+      const llm =
+        LLM_PROVIDER === 'fake'
+          ? { LLM_PROVIDER }
+          : ANTHROPIC_API_KEY
+            ? { LLM_PROVIDER, ANTHROPIC_API_KEY }
+            : undefined;
+
+      // Both checks run before bailing out, so one start-up reports every missing key.
+      if (!transcription) {
+        addMissingKeyIssue(ctx, 'OPENAI_API_KEY', 'TRANSCRIPTION_PROVIDER', 'openai');
+      }
+      if (!llm) {
+        addMissingKeyIssue(ctx, 'ANTHROPIC_API_KEY', 'LLM_PROVIDER', 'anthropic');
+      }
+      if (!transcription || !llm) {
+        return z.NEVER;
+      }
+      return { ...rest, ...transcription, ...llm };
+    },
+  );
 
 export type Env = z.output<typeof EnvSchema>;
+
+function addMissingKeyIssue(
+  ctx: z.RefinementCtx,
+  key: string,
+  providerVariable: string,
+  provider: string,
+) {
+  ctx.addIssue({
+    code: 'custom',
+    path: [key],
+    message: `Required when ${providerVariable}=${provider}. Set ${providerVariable}=fake to run without a key.`,
+  });
+}
 
 /**
  * Validates the environment once at startup. On invalid input the process exits immediately

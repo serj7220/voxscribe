@@ -3,7 +3,8 @@ import { type RequestHandler, Router } from 'express';
 import multer from 'multer';
 
 import { HttpError } from '../lib/http-error';
-import { TranscriptionAbortedError, type TranscriptionProvider } from '../providers/transcription';
+import { ProviderAbortedError } from '../providers/errors';
+import type { TranscriptionProvider } from '../providers/transcription';
 
 export interface TranscribeRouterOptions {
   transcriptionProvider: TranscriptionProvider;
@@ -75,7 +76,7 @@ export function createTranscribeRouter({
       );
       res.json(body);
     } catch (error) {
-      if (error instanceof TranscriptionAbortedError) {
+      if (error instanceof ProviderAbortedError) {
         // Nobody is listening for a response any more; this is not a server error.
         req.log.info(
           { transcription: { ...logFields, processingMs: elapsedMs(), status: 'aborted' } },
