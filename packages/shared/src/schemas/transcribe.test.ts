@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { TranscribeOptionsSchema, TranscribeResponseSchema } from './transcribe';
 
@@ -52,6 +53,22 @@ describe('TranscribeOptionsSchema', () => {
         message: expect.stringMatching(/nothing to translate/) as unknown,
       }),
     ]);
+  });
+
+  describe('extended with more fields (as the web form does)', () => {
+    const Extended = TranscribeOptionsSchema.extend({ note: z.string() });
+
+    it('keeps the cross-field rules', () => {
+      expect(Extended.safeParse({ note: 'x', mode: 'translation' }).success).toBe(false);
+    });
+
+    it('keeps the new keys when stripping the target language', () => {
+      expect(Extended.parse({ note: 'x', mode: 'transcript', targetLang: 'ru' })).toEqual({
+        note: 'x',
+        sourceLang: 'auto',
+        mode: 'transcript',
+      });
+    });
   });
 
   it.each([

@@ -26,38 +26,77 @@ function chooseFile(file: File) {
   fireEvent.change(screen.getByLabelText(/audio file/i), { target: { files: [file] } });
 }
 
+function chooseMode(name: 'Transcript' | 'Translation' | 'Summary') {
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${name}`) }));
+}
+
+function selectLanguage(label: string, code: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value: code } });
+}
+
 const mp3 = () => new File(['fake audio'], 'talk.mp3', { type: 'audio/mpeg' });
-const transcribeButton = () =>
-  screen.getByRole<HTMLButtonElement>('button', { name: 'Transcribe' });
+const submitButton = () =>
+  screen.getByRole<HTMLButtonElement>('button', { name: /^(Transcribe|Translate|Summarize)$/ });
+
+/** RHF validates asynchronously; wait until the button reflects the chosen file. */
+async function waitForSubmitEnabled() {
+  await vi.waitFor(() => {
+    expect(submitButton().disabled).toBe(false);
+  });
+}
+
+function sentFields(fetchMock: ReturnType<typeof vi.fn>): Record<string, FormDataEntryValue> {
+  const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return Object.fromEntries((init.body as FormData).entries());
+}
+
+const transcriptResult: TranscribeResponse = {
+  mode: 'transcript',
+  sourceLang: 'auto',
+  transcript: 'Hello, world.',
+  models: { transcription: 'gpt-4o-transcribe' },
+  processingMs: 1500,
+};
 
 describe('HomePage', () => {
-  it('rejects an unsupported file before uploading', () => {
+  it('rejects an unsupported file before uploading', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderHomePage();
 
     chooseFile(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
 
-    expect(screen.getByRole('alert').textContent).toMatch(/file type is not supported/i);
-    expect(transcribeButton().disabled).toBe(true);
-    fireEvent.click(transcribeButton());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/file type is not supported/i);
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('rejects a file over the size limit before uploading', async () => {
+    renderHomePage();
+    const big = mp3();
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+
+    chooseFile(big);
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/file is too large/i);
+    expect(submitButton().disabled).toBe(true);
+  });
+
+  it('keeps the button disabled until a file is chosen', () => {
+    renderHomePage();
+
+    expect(submitButton().disabled).toBe(true);
+  });
+
   it('uploads the file and shows the transcript', async () => {
-    const result: TranscribeResponse = {
-      mode: 'transcript',
-      sourceLang: 'auto',
-      transcript: 'Hello, world.',
-      models: { transcription: 'gpt-4o-transcribe' },
-      processingMs: 1500,
-    };
-    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, result)));
+    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, transcriptResult)));
     vi.stubGlobal('fetch', fetchMock);
     renderHomePage();
 
     chooseFile(mp3());
-    fireEvent.click(transcribeButton());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText('Hello, world.')).toBeDefined();
     expect(screen.getByText('gpt-4o-transcribe · 1.5 s')).toBeDefined();
@@ -68,10 +107,9 @@ describe('HomePage', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/transcribe');
     expect(init.method).toBe('POST');
-    expect((init.body as FormData).get('file')).toBeInstanceOf(File);
   });
 
-  it('disables the button and shows progress while transcribing', async () => {
+  it('disables the form and shows progress while transcribing', async () => {
     // A request that never finishes keeps the mutation pending.
     vi.stubGlobal(
       'fetch',
@@ -80,10 +118,14 @@ describe('HomePage', () => {
     renderHomePage();
 
     chooseFile(mp3());
-    fireEvent.click(transcribeButton());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText(/transcribing… this can take up to a minute/i)).toBeDefined();
-    expect(transcribeButton().disabled).toBe(true);
+    // Disabled through the surrounding <fieldset>: the elements' own `disabled` stays false,
+    // so check the `:disabled` state the browser actually applies.
+    expect(submitButton().matches(':disabled')).toBe(true);
+    expect(screen.getByLabelText('Spoken language').matches(':disabled')).toBe(true);
   });
 
   it('shows a friendly message for an API error', async () => {
@@ -97,7 +139,8 @@ describe('HomePage', () => {
     renderHomePage();
 
     chooseFile(mp3());
-    fireEvent.click(transcribeButton());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText('The file is too large. The limit is 25 MB.')).toBeDefined();
   });
@@ -110,8 +153,119 @@ describe('HomePage', () => {
     renderHomePage();
 
     chooseFile(mp3());
-    fireEvent.click(transcribeButton());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
 
     expect(await screen.findByText(/could not reach the server/i)).toBeDefined();
+  });
+
+  describe('modes and languages', () => {
+    it('hides the target language in transcript mode and shows it otherwise', () => {
+      renderHomePage();
+
+      expect(screen.queryByLabelText('Translate into')).toBeNull();
+      chooseMode('Translation');
+      expect(screen.getByLabelText('Translate into')).toBeDefined();
+      chooseMode('Summary');
+      expect(screen.getByLabelText('Summary language')).toBeDefined();
+      chooseMode('Transcript');
+      expect(screen.queryByLabelText('Summary language')).toBeNull();
+    });
+
+    it('labels the submit button by mode', () => {
+      renderHomePage();
+
+      chooseMode('Translation');
+      expect(submitButton().textContent).toBe('Translate');
+      chooseMode('Summary');
+      expect(submitButton().textContent).toBe('Summarize');
+    });
+
+    it('blocks a translation into the source language and sends no request', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      renderHomePage();
+
+      chooseFile(mp3());
+      chooseMode('Translation');
+      selectLanguage('Translate into', 'ru');
+      selectLanguage('Spoken language', 'ru');
+
+      expect((await screen.findByRole('alert')).textContent).toMatch(/nothing to translate/i);
+      fireEvent.click(submitButton());
+      // Give a would-be submit time to happen.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Transcript', { sourceLang: 'auto', mode: 'transcript' }],
+      ['Translation', { sourceLang: 'de', mode: 'translation', targetLang: 'uk' }],
+      ['Summary', { sourceLang: 'de', mode: 'summary', targetLang: 'uk' }],
+    ] as const)('sends the right fields in %s mode', async (modeName, expected) => {
+      const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, transcriptResult)));
+      vi.stubGlobal('fetch', fetchMock);
+      renderHomePage();
+
+      chooseFile(mp3());
+      chooseMode(modeName);
+      if (modeName !== 'Transcript') {
+        selectLanguage('Spoken language', 'de');
+        selectLanguage(modeName === 'Summary' ? 'Summary language' : 'Translate into', 'uk');
+      }
+      await waitForSubmitEnabled();
+      fireEvent.click(submitButton());
+
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledOnce();
+      });
+      const { file, ...fields } = sentFields(fetchMock);
+      expect(file).toBeInstanceOf(File);
+      // `toEqual` on the whole object: no `targetLang` may be sent for a transcript.
+      expect(fields).toEqual(expected);
+    });
+
+    it('shows the mode-specific progress text', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>(() => undefined)),
+      );
+      renderHomePage();
+
+      chooseFile(mp3());
+      chooseMode('Summary');
+      await waitForSubmitEnabled();
+      fireEvent.click(submitButton());
+
+      expect(await screen.findByText(/transcribing and summarizing/i)).toBeDefined();
+    });
+
+    it('shows the output and the collapsible transcript', async () => {
+      const result: TranscribeResponse = {
+        mode: 'translation',
+        sourceLang: 'en',
+        targetLang: 'ru',
+        transcript: 'Hello, world.',
+        output: 'Привет, мир.',
+        models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
+        usage: { llmInputTokens: 50, llmOutputTokens: 10 },
+        processingMs: 2000,
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(jsonResponse(200, result))),
+      );
+      renderHomePage();
+
+      chooseFile(mp3());
+      chooseMode('Translation');
+      await waitForSubmitEnabled();
+      fireEvent.click(submitButton());
+
+      expect(await screen.findByText('Привет, мир.')).toBeDefined();
+      expect(screen.getByText('Original transcript').closest('details')?.textContent).toContain(
+        'Hello, world.',
+      );
+    });
   });
 });
