@@ -184,7 +184,7 @@ returns a summary-shaped response.
 - [x] Source language `auto` and explicit both work; explicit language is passed to transcription
 - [x] Long translation is chunked, translated in parallel and joined in the right order
 - [x] One zod schema validates the options in the browser and on the server
-- [ ] Everything works on fake providers without keys and without network; CI green
+- [x] Everything works on fake providers without keys and without network; CI green
 - [x] No transcript/output text and no secrets in logs
 - [x] README updated, ADR-0003 in place
 
@@ -215,3 +215,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
   appear, map `details` onto the fields with RHF `setError`.
 - The default target language comes from the browser; remembering the user's last choice is
   "saving settings" (out of scope, M7).
+- CI: GitHub warns that `ubuntu-latest` moves to Ubuntu 26 from 2026-10-19. Watch the first runs after
+  that date; pinning `ubuntu-24.04` is the fallback if anything breaks. **[template]**
