@@ -3,7 +3,6 @@ import { createFakeTranscriptionProvider } from './fake';
 import { createOpenAiTranscriptionProvider } from './openai';
 import type { TranscriptionProvider } from './types';
 
-export * from './errors';
 export type * from './types';
 
 /** Picks the provider configured by `TRANSCRIPTION_PROVIDER`. */

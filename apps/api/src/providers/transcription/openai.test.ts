@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TranscriptionAbortedError, UpstreamError, UpstreamTimeoutError } from './errors';
+import { ProviderAbortedError, UpstreamError, UpstreamTimeoutError } from '../errors';
 import { createOpenAiTranscriptionProvider, type OpenAiTranscriptionOptions } from './openai';
 
 const API_KEY = 'sk-test-secret';
@@ -58,6 +58,19 @@ describe('createOpenAiTranscriptionProvider', () => {
   });
 
   it.each([
+    ['sends the language when given', { language: 'de' }, 'de'],
+    ['omits the language for auto-detection', {}, null],
+  ] as const)('%s', async (_case, options, expected) => {
+    const fetch = vi.fn<Fetch>().mockResolvedValue(jsonResponse(200, { text: 'ok' }));
+
+    await createProvider(fetch).transcribe({ ...input, ...options });
+
+    const body = fetch.mock.calls[0]?.[1]?.body;
+    expect(body).toBeInstanceOf(FormData);
+    expect((body as FormData).get('language')).toBe(expected);
+  });
+
+  it.each([
     [400, { error: { message: 'Invalid file format.' } }],
     [401, { error: { message: 'Incorrect API key provided.' } }],
     [500, { error: { message: 'Server error.' } }],
@@ -92,14 +105,14 @@ describe('createOpenAiTranscriptionProvider', () => {
     );
   });
 
-  it('maps an aborted signal to TranscriptionAbortedError, not UpstreamError', async () => {
+  it('maps an aborted signal to ProviderAbortedError, not UpstreamError', async () => {
     const controller = new AbortController();
     const result = createProvider(hangingFetch).transcribe({ ...input, signal: controller.signal });
     controller.abort();
 
     const error = await result.catch((error: unknown) => error);
 
-    expect(error).toBeInstanceOf(TranscriptionAbortedError);
+    expect(error).toBeInstanceOf(ProviderAbortedError);
     expect(error).not.toBeInstanceOf(UpstreamError);
   });
 

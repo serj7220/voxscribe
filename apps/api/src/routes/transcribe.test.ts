@@ -4,11 +4,8 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type AppOptions, createApp } from '../app';
-import {
-  TranscriptionAbortedError,
-  type TranscriptionInput,
-  type TranscriptionProvider,
-} from '../providers/transcription';
+import { ProviderAbortedError } from '../providers/errors';
+import type { TranscriptionInput, TranscriptionProvider } from '../providers/transcription';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
 
 const AUDIO = Buffer.from('fake mp3 bytes');
@@ -154,7 +151,7 @@ describe('POST /api/transcribe', () => {
         new Promise((_resolve, reject) => {
           signal?.addEventListener('abort', () => {
             onAbort();
-            reject(new TranscriptionAbortedError('aborted'));
+            reject(new ProviderAbortedError('aborted'));
           });
         }),
     };

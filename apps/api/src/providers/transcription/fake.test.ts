@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { TranscriptionAbortedError, UpstreamError, UpstreamTimeoutError } from './errors';
+import { ProviderAbortedError, UpstreamError, UpstreamTimeoutError } from '../errors';
 import { createFakeTranscriptionProvider } from './fake';
 
 const input = { buffer: Buffer.from('audio'), fileName: 'talk.mp3', mimeType: 'audio/mpeg' };
@@ -11,7 +11,15 @@ describe('createFakeTranscriptionProvider', () => {
 
     expect(provider.model).toBe('fake');
     await expect(provider.transcribe(input)).resolves.toEqual({
-      text: 'Fake transcript of "talk.mp3" (5 bytes).',
+      text: 'Fake transcript of "talk.mp3" (5 bytes, language: auto).',
+    });
+  });
+
+  it('reports the forwarded language', async () => {
+    const provider = createFakeTranscriptionProvider();
+
+    await expect(provider.transcribe({ ...input, language: 'de' })).resolves.toEqual({
+      text: 'Fake transcript of "talk.mp3" (5 bytes, language: de).',
     });
   });
 
@@ -33,13 +41,13 @@ describe('createFakeTranscriptionProvider', () => {
     await expect(provider.transcribe(input)).rejects.toBeInstanceOf(UpstreamTimeoutError);
   });
 
-  it('throws TranscriptionAbortedError when the signal fires during the delay', async () => {
+  it('throws ProviderAbortedError when the signal fires during the delay', async () => {
     const provider = createFakeTranscriptionProvider({ delayMs: 10_000 });
     const controller = new AbortController();
 
     const result = provider.transcribe({ ...input, signal: controller.signal });
     controller.abort();
 
-    await expect(result).rejects.toBeInstanceOf(TranscriptionAbortedError);
+    await expect(result).rejects.toBeInstanceOf(ProviderAbortedError);
   });
 });

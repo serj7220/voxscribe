@@ -6,7 +6,7 @@ import OpenAI, {
   toFile,
 } from 'openai';
 
-import { TranscriptionAbortedError, UpstreamError, UpstreamTimeoutError } from './errors';
+import { ProviderAbortedError, UpstreamError, UpstreamTimeoutError } from '../errors';
 import type { TranscriptionProvider } from './types';
 
 const PROVIDER = 'openai';
@@ -36,11 +36,12 @@ export function createOpenAiTranscriptionProvider({
 
   return {
     model,
-    async transcribe({ buffer, fileName, mimeType, signal }) {
+    async transcribe({ buffer, fileName, mimeType, language, signal }) {
       try {
         const file = await toFile(buffer, fileName, { type: mimeType });
         const transcription = await client.audio.transcriptions.create(
-          { file, model, response_format: 'json' },
+          // ISO 639-1, same codes as `LanguageCode`. Omitted → the model detects the language.
+          { file, model, response_format: 'json', ...(language && { language }) },
           { signal },
         );
         return { text: transcription.text };
@@ -55,7 +56,7 @@ export function createOpenAiTranscriptionProvider({
 function toProviderError(error: unknown): unknown {
   // Order matters: both classes below extend APIError.
   if (error instanceof APIUserAbortError) {
-    return new TranscriptionAbortedError('Transcription aborted by the client', { cause: error });
+    return new ProviderAbortedError('Transcription aborted by the client', { cause: error });
   }
   if (error instanceof APIConnectionTimeoutError) {
     return new UpstreamTimeoutError(PROVIDER, 'OpenAI request timed out', { cause: error });

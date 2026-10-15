@@ -198,3 +198,9 @@ markdown rendering, saving settings/history, design polish.
 _(Claude Code: add ideas here instead of implementing them.)_
 
 - Long files can exceed the HTTP request time while synchronous — solved by async jobs in M3.
+- LLM retries: the Anthropic provider runs with `maxRetries: 0` (like OpenAI). Text calls are cheap to
+  repeat, so a bounded retry with backoff for 429/529 (`overloaded_error`) is worth adding once real
+  traffic shows how often they happen.
+- The Anthropic provider sends `thinking: { type: 'disabled' }`. Fine for Sonnet 5 / Haiku 4.5, but some
+  models reject it (e.g. Opus 5.5 always thinks) — if `ANTHROPIC_MODEL` ever points at one, make the
+  thinking config per-model (or use a low `effort` instead).
