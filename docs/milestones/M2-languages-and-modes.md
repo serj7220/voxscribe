@@ -180,13 +180,13 @@ returns a summary-shaped response.
 
 ## Definition of Done
 
-- [ ] Three modes work with real providers; transcript mode makes no Claude call
-- [ ] Source language `auto` and explicit both work; explicit language is passed to transcription
-- [ ] Long translation is chunked, translated in parallel and joined in the right order
-- [ ] One zod schema validates the options in the browser and on the server
+- [x] Three modes work with real providers; transcript mode makes no Claude call
+- [x] Source language `auto` and explicit both work; explicit language is passed to transcription
+- [x] Long translation is chunked, translated in parallel and joined in the right order
+- [x] One zod schema validates the options in the browser and on the server
 - [ ] Everything works on fake providers without keys and without network; CI green
-- [ ] No transcript/output text and no secrets in logs
-- [ ] README updated, ADR-0003 in place
+- [x] No transcript/output text and no secrets in logs
+- [x] README updated, ADR-0003 in place
 
 ## Out of scope for M2
 
