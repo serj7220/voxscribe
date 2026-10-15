@@ -13,6 +13,17 @@ describe('ApiErrorSchema', () => {
     expect(ApiErrorSchema.parse(body)).toEqual(body);
   });
 
+  it('accepts a validation error with details', () => {
+    const body = {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request',
+        details: [{ field: 'targetLang', message: 'Choose a target language.' }],
+      },
+    };
+    expect(ApiErrorSchema.parse(body)).toEqual(body);
+  });
+
   it.each(API_ERROR_CODES)('accepts the code %s', (code) => {
     expect(ApiErrorSchema.safeParse({ error: { code, message: 'x' } }).success).toBe(true);
   });
@@ -23,6 +34,10 @@ describe('ApiErrorSchema', () => {
     ['an empty code', { error: { code: '', message: 'Route not found' } }],
     ['a missing message', { error: { code: 'NOT_FOUND' } }],
     ['a non-string requestId', { error: { code: 'NOT_FOUND', message: 'x', requestId: 1 } }],
+    [
+      'a detail without a field',
+      { error: { code: 'VALIDATION_ERROR', message: 'x', details: [{ message: 'y' }] } },
+    ],
   ])('rejects %s', (_case, body) => {
     expect(ApiErrorSchema.safeParse(body).success).toBe(false);
   });

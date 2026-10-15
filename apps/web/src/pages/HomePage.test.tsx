@@ -46,8 +46,10 @@ describe('HomePage', () => {
 
   it('uploads the file and shows the transcript', async () => {
     const result: TranscribeResponse = {
-      text: 'Hello, world.',
-      model: 'gpt-4o-transcribe',
+      mode: 'transcript',
+      sourceLang: 'auto',
+      transcript: 'Hello, world.',
+      models: { transcription: 'gpt-4o-transcribe' },
       processingMs: 1500,
     };
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(200, result)));

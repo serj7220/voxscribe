@@ -1,9 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { TranscribeResponse } from '@voxscribe/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TranscriptResult } from './TranscriptResult';
 
-const result = { text: 'Hello, world.', model: 'fake', processingMs: 20 };
+const result: TranscribeResponse = {
+  mode: 'transcript',
+  sourceLang: 'auto',
+  transcript: 'Hello, world.',
+  models: { transcription: 'fake' },
+  processingMs: 20,
+};
 
 /** jsdom has no Clipboard API, so the test installs one. */
 function mockClipboard(writeText: (text: string) => Promise<void>) {
@@ -36,7 +43,7 @@ describe('TranscriptResult', () => {
   });
 
   it('says so when the audio contains no speech', () => {
-    render(<TranscriptResult result={{ ...result, text: '' }} />);
+    render(<TranscriptResult result={{ ...result, transcript: '' }} />);
 
     expect(screen.getByText('No speech detected.')).toBeDefined();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Copy' }).disabled).toBe(true);

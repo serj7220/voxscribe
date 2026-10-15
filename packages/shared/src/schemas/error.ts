@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const API_ERROR_CODES = [
   /** Malformed request, e.g. a multipart body with an unexpected field. */
   'BAD_REQUEST',
+  /** Request fields failed schema validation; the body lists them in `details`. */
+  'VALIDATION_ERROR',
   /** The upload request has no file. */
   'FILE_REQUIRED',
   /** The file exceeds `MAX_UPLOAD_BYTES`. */
@@ -26,6 +28,15 @@ export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
+/** One invalid request field. A flat list, not zod's issue tree: the client renders it as-is. */
+export const ValidationErrorDetailSchema = z.object({
+  /** Dotted path of the field, e.g. `targetLang`; empty for an error about the whole request. */
+  field: z.string(),
+  message: z.string(),
+});
+
+export type ValidationErrorDetail = z.infer<typeof ValidationErrorDetailSchema>;
+
 /** Body of every non-2xx API response. */
 export const ApiErrorSchema = z.object({
   error: z.object({
@@ -35,6 +46,8 @@ export const ApiErrorSchema = z.object({
     message: z.string(),
     /** Echoes the `X-Request-Id` header so a user report can be matched to server logs. */
     requestId: z.string().optional(),
+    /** Present with `VALIDATION_ERROR`. */
+    details: z.array(ValidationErrorDetailSchema).optional(),
   }),
 });
 

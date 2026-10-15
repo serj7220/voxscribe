@@ -37,7 +37,11 @@ describe('POST /api/transcribe', () => {
       .expect(200);
 
     const body = TranscribeResponseSchema.parse(response.body);
-    expect(body).toMatchObject({ text: 'Hello.', model: 'fake' });
+    expect(body).toMatchObject({
+      mode: 'transcript',
+      transcript: 'Hello.',
+      models: { transcription: 'fake' },
+    });
     expect(body.processingMs).toBeGreaterThanOrEqual(0);
   });
 

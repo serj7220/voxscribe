@@ -10,6 +10,7 @@ const MAX_UPLOAD_MB = Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024));
  */
 const messages: Record<ApiRequestErrorCode, string> = {
   BAD_REQUEST: 'The upload could not be read. Please try again.',
+  VALIDATION_ERROR: 'Some of the options are invalid. Check the form and try again.',
   FILE_REQUIRED: 'Please choose an audio file first.',
   FILE_TOO_LARGE: `The file is too large. The limit is ${MAX_UPLOAD_MB} MB.`,
   UNSUPPORTED_MEDIA_TYPE:
