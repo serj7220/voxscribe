@@ -210,3 +210,8 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Prompt quality is checked by snapshots and manual runs only. A small eval set (a few transcripts with
   reference translations/summaries, scored by an LLM judge) would make prompt changes measurable —
   candidate for M8.
+- The web form shows a generic message for a server `VALIDATION_ERROR` and ignores `details`. With one
+  shared schema the browser catches these first, so it is practically unreachable; if server-only rules
+  appear, map `details` onto the fields with RHF `setError`.
+- The default target language comes from the browser; remembering the user's last choice is
+  "saving settings" (out of scope, M7).

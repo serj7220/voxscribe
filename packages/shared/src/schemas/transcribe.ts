@@ -36,11 +36,14 @@ export const TranscribeOptionsSchema = z
     }
   })
   // A target language means nothing for a transcript; drop it so it can't leak into the response.
-  .overwrite((options) =>
-    options.mode === 'transcript'
-      ? { sourceLang: options.sourceLang, mode: options.mode }
-      : options,
-  );
+  // Only `targetLang` is removed: keys added by `.extend()` (the form's file) must survive.
+  .overwrite((options) => {
+    if (options.mode !== 'transcript') {
+      return options;
+    }
+    const { targetLang: _dropped, ...rest } = options;
+    return rest;
+  });
 
 /** What the client sends (defaults not applied yet). */
 export type TranscribeOptionsInput = z.input<typeof TranscribeOptionsSchema>;

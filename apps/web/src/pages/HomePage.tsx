@@ -1,7 +1,15 @@
+import type { OutputMode } from '@voxscribe/shared';
+
 import { useTranscribeMutation } from '../api/transcribe';
 import { getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
+import { ResultView } from '../features/transcribe/ResultView';
 import { TranscribeForm } from '../features/transcribe/TranscribeForm';
-import { TranscriptResult } from '../features/transcribe/TranscriptResult';
+
+const pendingText: Record<OutputMode, string> = {
+  transcript: 'Transcribing… this can take up to a minute.',
+  translation: 'Transcribing and translating… long files can take a few minutes.',
+  summary: 'Transcribing and summarizing… long files can take a few minutes.',
+};
 
 export function HomePage() {
   const transcription = useTranscribeMutation();
@@ -19,8 +27,8 @@ export function HomePage() {
       <div className="flex flex-col gap-4">
         <TranscribeForm
           isPending={transcription.isPending}
-          onSubmit={(file) => {
-            transcription.mutate(file);
+          onSubmit={(values) => {
+            transcription.mutate(values);
           }}
           onFileChange={() => {
             transcription.reset();
@@ -35,7 +43,7 @@ export function HomePage() {
                 aria-hidden="true"
                 className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700"
               />
-              Transcribing… this can take up to a minute.
+              {pendingText[transcription.variables.mode]}
             </p>
           )}
           {transcription.isError && (
@@ -46,7 +54,7 @@ export function HomePage() {
         </div>
       </div>
 
-      {transcription.isSuccess && <TranscriptResult result={transcription.data} />}
+      {transcription.isSuccess && <ResultView result={transcription.data} />}
     </section>
   );
 }
