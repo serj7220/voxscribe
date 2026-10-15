@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type AppOptions, createApp } from '../app';
 import { ProviderAbortedError } from '../providers/errors';
+import type { LlmProvider } from '../providers/llm';
+import { createFakeLlmProvider } from '../providers/llm/fake';
 import type { TranscriptionInput, TranscriptionProvider } from '../providers/transcription';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
 
@@ -16,9 +18,140 @@ function createTestApp(options: Partial<AppOptions> = {}) {
     logger: pino({ level: 'silent' }),
     version: 'test',
     transcriptionProvider: createFakeTranscriptionProvider(),
+    llmProvider: createFakeLlmProvider(),
+    llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
     ...options,
   });
 }
+
+/** Sends an upload with the given text fields. */
+function upload(app: ReturnType<typeof createTestApp>, fields: Record<string, string> = {}) {
+  const req = request(app).post('/api/transcribe');
+  for (const [name, value] of Object.entries(fields)) {
+    void req.field(name, value);
+  }
+  return req.attach('file', AUDIO, MP3);
+}
+
+/** A provider that never answers on its own — only the abort signal ends the call. */
+function hangUntilAborted(signal: AbortSignal | undefined, onAbort: () => void): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => {
+      onAbort();
+      reject(new ProviderAbortedError('aborted'));
+    });
+  });
+}
+
+describe('POST /api/transcribe modes', () => {
+  it('transcript mode returns no output and makes no LLM call', async () => {
+    const complete = vi.fn<LlmProvider['complete']>();
+    const app = createTestApp({ llmProvider: { model: 'spy', complete } });
+
+    // A target language in transcript mode is accepted and dropped.
+    const response = await upload(app, { mode: 'transcript', targetLang: 'ru' }).expect(200);
+
+    const body = TranscribeResponseSchema.parse(response.body);
+    expect(body).toMatchObject({ mode: 'transcript', sourceLang: 'auto' });
+    expect(response.body).not.toHaveProperty('output');
+    expect(response.body).not.toHaveProperty('targetLang');
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it.each(['translation', 'summary'] as const)(
+    '%s mode returns the output, both models and usage',
+    async (mode) => {
+      const app = createTestApp({
+        transcriptionProvider: createFakeTranscriptionProvider({ text: 'Hello.' }),
+        llmProvider: createFakeLlmProvider({ transform: () => 'Привет.' }),
+      });
+
+      const response = await upload(app, { mode, sourceLang: 'en', targetLang: 'ru' }).expect(200);
+
+      expect(TranscribeResponseSchema.parse(response.body)).toMatchObject({
+        mode,
+        sourceLang: 'en',
+        targetLang: 'ru',
+        transcript: 'Hello.',
+        output: 'Привет.',
+        models: { transcription: 'fake', llm: 'fake' },
+        usage: { llmOutputTokens: 2 },
+      });
+    },
+  );
+
+  it('forwards an explicit source language to transcription', async () => {
+    const response = await upload(createTestApp(), { sourceLang: 'de' }).expect(200);
+
+    expect(TranscribeResponseSchema.parse(response.body).transcript).toContain('language: de');
+  });
+
+  describe('validation', () => {
+    it.each([
+      [
+        'translation without a target language',
+        { mode: 'translation' },
+        [{ field: 'targetLang', message: 'Choose a target language.' }],
+      ],
+      [
+        'translation into the source language',
+        { mode: 'translation', sourceLang: 'ru', targetLang: 'ru' },
+        [
+          {
+            field: 'targetLang',
+            message: expect.stringMatching(/nothing to translate/) as unknown,
+          },
+        ],
+      ],
+      [
+        'an unknown mode',
+        { mode: 'karaoke' },
+        [{ field: 'mode', message: expect.any(String) as unknown }],
+      ],
+    ])(
+      'rejects %s with 400 and details before any provider call',
+      async (_case, fields, details) => {
+        const transcribe = vi.fn<TranscriptionProvider['transcribe']>();
+        const app = createTestApp({ transcriptionProvider: { model: 'spy', transcribe } });
+
+        const response = await upload(app, fields).expect(400);
+
+        const body = ApiErrorSchema.parse(response.body);
+        expect(body.error).toMatchObject({ code: 'VALIDATION_ERROR', details });
+        expect(body.error.requestId).toBe(response.get('X-Request-Id'));
+        expect(transcribe).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it.each([
+    ['upstream', 502, 'UPSTREAM_ERROR'],
+    ['timeout', 504, 'UPSTREAM_TIMEOUT'],
+  ] as const)('maps an LLM %s failure to %i %s', async (fail, status, code) => {
+    const app = createTestApp({ llmProvider: createFakeLlmProvider({ fail }) });
+
+    const response = await upload(app, { mode: 'summary', targetLang: 'en' }).expect(status);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe(code);
+  });
+
+  it('aborts the in-flight LLM call when the client disconnects', async () => {
+    const onAbort = vi.fn();
+    const llmProvider: LlmProvider = {
+      model: 'hanging',
+      complete: ({ signal }) => hangUntilAborted(signal, onAbort),
+    };
+
+    // The client gives up after 100 ms and closes the connection.
+    await upload(createTestApp({ llmProvider }), { mode: 'translation', targetLang: 'ru' })
+      .timeout(100)
+      .catch(() => undefined);
+
+    await vi.waitFor(() => {
+      expect(onAbort).toHaveBeenCalledOnce();
+    });
+  });
+});
 
 describe('POST /api/transcribe', () => {
   it('returns the transcript in the shared response shape', async () => {
@@ -146,14 +279,7 @@ describe('POST /api/transcribe', () => {
     const onAbort = vi.fn();
     const transcriptionProvider: TranscriptionProvider = {
       model: 'hanging',
-      // Never answers on its own — only the abort signal ends the call.
-      transcribe: ({ signal }: TranscriptionInput) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => {
-            onAbort();
-            reject(new ProviderAbortedError('aborted'));
-          });
-        }),
+      transcribe: ({ signal }: TranscriptionInput) => hangUntilAborted(signal, onAbort),
     };
 
     // The client gives up after 100 ms and closes the connection.
@@ -169,33 +295,45 @@ describe('POST /api/transcribe', () => {
     });
   });
 
-  it('logs the outcome without the transcript or the file name', async () => {
+  it('logs one line with the outcome but no transcript, output or file name', async () => {
     const lines: string[] = [];
     const logger = pino({ level: 'info' }, { write: (line: string) => lines.push(line) });
     const app = createTestApp({
       logger,
       transcriptionProvider: createFakeTranscriptionProvider({ text: 'secret transcript' }),
+      llmProvider: createFakeLlmProvider({ transform: () => 'secret summary' }),
     });
 
     await request(app)
       .post('/api/transcribe')
+      .field('mode', 'summary')
+      .field('targetLang', 'de')
       .attach('file', AUDIO, { filename: 'private-name.mp3', contentType: 'audio/mpeg' })
       .expect(200);
 
     const output = lines.join('\n');
     expect(output).not.toContain('secret transcript');
+    expect(output).not.toContain('secret summary');
     expect(output).not.toContain('private-name');
 
-    const entry = lines
+    const entries = lines
       .map((line) => JSON.parse(line) as { msg?: string })
-      .find((record) => record.msg === 'Transcription completed');
-    expect(entry).toMatchObject({
+      .filter((record) => record.msg === 'Transcribe request completed');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
       req: { id: expect.any(String) as unknown },
-      transcription: {
+      processing: {
+        status: 'completed',
+        mode: 'summary',
+        sourceLang: 'auto',
+        targetLang: 'de',
         sizeBytes: AUDIO.length,
         mimeType: 'audio/mpeg',
-        model: 'fake',
-        status: 'completed',
+        models: { transcription: 'fake', llm: 'fake' },
+        promptVersion: 'summarize@1',
+        llmCalls: 1,
+        usage: { llmInputTokens: expect.any(Number) as unknown },
+        processingMs: expect.any(Number) as unknown,
       },
     });
   });

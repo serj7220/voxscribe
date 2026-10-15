@@ -4,12 +4,15 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
+import { createFakeLlmProvider } from './providers/llm/fake';
 import { createFakeTranscriptionProvider } from './providers/transcription/fake';
 
 const app = createApp({
   logger: pino({ level: 'silent' }),
   version: '1.2.3-test',
   transcriptionProvider: createFakeTranscriptionProvider(),
+  llmProvider: createFakeLlmProvider(),
+  llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
 });
 
 describe('GET /api/health', () => {

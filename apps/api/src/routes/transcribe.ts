@@ -1,18 +1,29 @@
-import { isAcceptedAudioFile, TranscribeResponseSchema } from '@voxscribe/shared';
+import {
+  isAcceptedAudioFile,
+  TranscribeOptionsSchema,
+  TranscribeResponseSchema,
+} from '@voxscribe/shared';
 import { type RequestHandler, Router } from 'express';
 import multer from 'multer';
 
 import { HttpError } from '../lib/http-error';
+import { parseRequest } from '../lib/validation';
 import { ProviderAbortedError } from '../providers/errors';
+import type { LlmProvider } from '../providers/llm';
 import type { TranscriptionProvider } from '../providers/transcription';
+import { processMedia, type ProcessMediaDeps } from '../services/process-media';
 
 export interface TranscribeRouterOptions {
   transcriptionProvider: TranscriptionProvider;
+  llmProvider: LlmProvider;
+  llm: ProcessMediaDeps['llm'];
   maxUploadBytes: number;
 }
 
 export function createTranscribeRouter({
   transcriptionProvider,
+  llmProvider,
+  llm,
   maxUploadBytes,
 }: TranscribeRouterOptions): Router {
   const router = Router();
@@ -34,8 +45,11 @@ export function createTranscribeRouter({
         'Unsupported file type. Upload an MP3, WAV, M4A, WebM, OGG or FLAC audio file.',
       );
     }
+    // The text fields of the multipart body, checked with the same schema as the browser form.
+    // Before any provider call: an invalid request must not cost anything.
+    const options = parseRequest(TranscribeOptionsSchema, req.body);
 
-    // Cancel the provider call when the client goes away, so we don't pay for an unwanted result.
+    // Cancel the provider calls when the client goes away, so we don't pay for an unwanted result.
     // `res` 'close' with an unfinished response means the connection dropped. Not `req` 'close':
     // since Node 16 it fires as soon as the body has been read, i.e. right after the upload.
     const controller = new AbortController();
@@ -46,47 +60,54 @@ export function createTranscribeRouter({
     };
     res.on('close', abortIfUnfinished);
 
-    // Never log the transcript or the file name — both may contain personal data.
+    // One log line per request. Never the transcript, the output or the file name — they may
+    // contain personal data.
     const logFields = {
+      mode: options.mode,
+      sourceLang: options.sourceLang,
+      targetLang: options.targetLang,
       sizeBytes: file.size,
       mimeType: file.mimetype,
-      model: transcriptionProvider.model,
     };
     const startedAt = performance.now();
     const elapsedMs = () => Math.round(performance.now() - startedAt);
 
     try {
-      const { text } = await transcriptionProvider.transcribe({
-        buffer: file.buffer,
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        signal: controller.signal,
-      });
-      // Transcript mode only until the options are parsed from the request (M2 Phase 4).
-      const body = TranscribeResponseSchema.parse({
-        mode: 'transcript',
-        sourceLang: 'auto',
-        transcript: text,
-        models: { transcription: transcriptionProvider.model },
-        processingMs: elapsedMs(),
-      });
+      const { response, stats } = await processMedia(
+        {
+          file: { buffer: file.buffer, fileName: file.originalname, mimeType: file.mimetype },
+          options,
+          signal: controller.signal,
+        },
+        { transcriptionProvider, llmProvider, llm },
+      );
+      const body = TranscribeResponseSchema.parse(response);
       req.log.info(
-        { transcription: { ...logFields, processingMs: body.processingMs, status: 'completed' } },
-        'Transcription completed',
+        {
+          processing: {
+            ...logFields,
+            status: 'completed',
+            models: body.models,
+            ...stats,
+            ...(body.mode !== 'transcript' && { usage: body.usage }),
+            processingMs: body.processingMs,
+          },
+        },
+        'Transcribe request completed',
       );
       res.json(body);
     } catch (error) {
-      if (error instanceof ProviderAbortedError) {
-        // Nobody is listening for a response any more; this is not a server error.
+      // Once the client is gone, whatever failed is a consequence of the abort, not a server error.
+      if (error instanceof ProviderAbortedError || controller.signal.aborted) {
         req.log.info(
-          { transcription: { ...logFields, processingMs: elapsedMs(), status: 'aborted' } },
-          'Transcription aborted by the client',
+          { processing: { ...logFields, status: 'aborted', processingMs: elapsedMs() } },
+          'Transcribe request aborted by the client',
         );
         return;
       }
       req.log.info(
-        { transcription: { ...logFields, processingMs: elapsedMs(), status: 'failed' } },
-        'Transcription failed',
+        { processing: { ...logFields, status: 'failed', processingMs: elapsedMs() } },
+        'Transcribe request failed',
       );
       throw error;
     } finally {

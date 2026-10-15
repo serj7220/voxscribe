@@ -1,4 +1,4 @@
-import type { ApiError, ApiErrorCode } from '@voxscribe/shared';
+import type { ApiError, ApiErrorCode, ValidationErrorDetail } from '@voxscribe/shared';
 import type { ErrorRequestHandler } from 'express';
 
 import { HttpError } from '../lib/http-error';
@@ -9,6 +9,7 @@ interface ErrorResponse {
   status: number;
   code: ApiErrorCode;
   message: string;
+  details?: ValidationErrorDetail[] | undefined;
 }
 
 /**
@@ -23,7 +24,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     return;
   }
 
-  const { status, code, message } = toErrorResponse(err);
+  const { status, code, message, details } = toErrorResponse(err);
 
   // Client errors are expected and logged by pino-http as a normal 4xx line; only server-side
   // failures are attached as errors, so they are logged with the stack and `cause`.
@@ -31,13 +32,15 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     res.err = err instanceof Error ? err : new Error('Non-Error value thrown', { cause: err });
   }
 
-  const body: ApiError = { error: { code, message, requestId: getRequestId(req) } };
+  const body: ApiError = {
+    error: { code, message, requestId: getRequestId(req), ...(details && { details }) },
+  };
   res.status(status).json(body);
 };
 
 function toErrorResponse(err: unknown): ErrorResponse {
   if (err instanceof HttpError) {
-    return { status: err.status, code: err.code, message: err.message };
+    return { status: err.status, code: err.code, message: err.message, details: err.details };
   }
   // Before UpstreamError: the timeout error is its subclass.
   if (err instanceof UpstreamTimeoutError) {
