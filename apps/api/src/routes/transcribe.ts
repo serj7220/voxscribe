@@ -61,9 +61,12 @@ export function createTranscribeRouter({
         mimeType: file.mimetype,
         signal: controller.signal,
       });
+      // Transcript mode only until the options are parsed from the request (M2 Phase 4).
       const body = TranscribeResponseSchema.parse({
-        text,
-        model: transcriptionProvider.model,
+        mode: 'transcript',
+        sourceLang: 'auto',
+        transcript: text,
+        models: { transcription: transcriptionProvider.model },
         processingMs: elapsedMs(),
       });
       req.log.info(

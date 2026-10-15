@@ -25,7 +25,7 @@ export function TranscriptResult({ result }: TranscriptResultProps) {
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(result.text);
+      await navigator.clipboard.writeText(result.transcript);
       setCopyState('copied');
     } catch {
       // No clipboard access (permissions, insecure context) — the text can still be selected.
@@ -42,19 +42,19 @@ export function TranscriptResult({ result }: TranscriptResultProps) {
         <button
           type="button"
           onClick={() => void handleCopy()}
-          disabled={result.text === ''}
+          disabled={result.transcript === ''}
           className="rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {copyLabel[copyState]}
         </button>
       </div>
-      {result.text === '' ? (
+      {result.transcript === '' ? (
         <p className="text-slate-500 italic">No speech detected.</p>
       ) : (
-        <p className="leading-relaxed whitespace-pre-wrap">{result.text}</p>
+        <p className="leading-relaxed whitespace-pre-wrap">{result.transcript}</p>
       )}
       <p className="text-xs text-slate-500">
-        {result.model} · {(result.processingMs / 1000).toFixed(1)} s
+        {result.models.transcription} · {(result.processingMs / 1000).toFixed(1)} s
       </p>
     </article>
   );
