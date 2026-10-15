@@ -204,3 +204,9 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - The Anthropic provider sends `thinking: { type: 'disabled' }`. Fine for Sonnet 5 / Haiku 4.5, but some
   models reject it (e.g. Opus 5.5 always thinks) — if `ANTHROPIC_MODEL` ever points at one, make the
   thinking config per-model (or use a low `effort` instead).
+- Translated chunks are joined with a space, so a paragraph break that falls exactly on a chunk boundary
+  is lost. Transcripts are mostly one paragraph today; if that changes, keep the separator from the
+  source and reuse it when joining.
+- Prompt quality is checked by snapshots and manual runs only. A small eval set (a few transcripts with
+  reference translations/summaries, scored by an LLM judge) would make prompt changes measurable —
+  candidate for M8.
