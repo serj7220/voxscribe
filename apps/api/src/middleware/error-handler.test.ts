@@ -18,6 +18,11 @@ const app = express()
   .get('/client-error', () => {
     throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported file type.');
   })
+  .get('/validation', () => {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid.', {
+      details: [{ field: 'mode', message: 'Unknown mode.' }],
+    });
+  })
   .get('/upstream', () => {
     throw new UpstreamError('openai', 'OpenAI request failed: status 401');
   })
@@ -51,6 +56,16 @@ describe('errorHandler', () => {
     expect(ApiErrorSchema.parse(response.body).error).toMatchObject({
       code: 'UNSUPPORTED_MEDIA_TYPE',
       message: 'Unsupported file type.',
+    });
+    expect(response.body).not.toHaveProperty('error.details');
+  });
+
+  it('passes validation details to the client', async () => {
+    const response = await request(app).get('/validation').expect(400);
+
+    expect(ApiErrorSchema.parse(response.body).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [{ field: 'mode', message: 'Unknown mode.' }],
     });
   });
 
