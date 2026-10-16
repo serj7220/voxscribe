@@ -12,10 +12,20 @@ export const API_ERROR_CODES = [
   'VALIDATION_ERROR',
   /** The upload request has no file. */
   'FILE_REQUIRED',
-  /** The file exceeds `MAX_UPLOAD_BYTES`. */
+  /** The file exceeds the upload size limit. */
   'FILE_TOO_LARGE',
-  /** The file is not a supported audio format. */
+  /** The file is not a supported audio or video format. */
   'UNSUPPORTED_MEDIA_TYPE',
+  /** The recording is longer than `MAX_MEDIA_DURATION_SEC` (HTTP 413). */
+  'MEDIA_TOO_LONG',
+  /** ffmpeg could not read the file or extract its audio (HTTP 422). */
+  'EXTRACTION_FAILED',
+  /** No job with this id — never existed, or removed after its TTL (HTTP 404). */
+  'JOB_NOT_FOUND',
+  /** Too many jobs are waiting; the client should retry later (HTTP 503). */
+  'JOB_QUEUE_FULL',
+  /** The job was cancelled by the user. Not an HTTP response: the `error` of a cancelled job. */
+  'JOB_CANCELLED',
   /** The AI provider returned an error or could not be reached. */
   'UPSTREAM_ERROR',
   /** The AI provider did not answer in time. */
@@ -37,18 +47,21 @@ export const ValidationErrorDetailSchema = z.object({
 
 export type ValidationErrorDetail = z.infer<typeof ValidationErrorDetailSchema>;
 
-/** Body of every non-2xx API response. */
-export const ApiErrorSchema = z.object({
-  error: z.object({
-    /** Clients branch on this, not on `message`. */
-    code: ApiErrorCodeSchema,
-    /** Human-readable description, safe to show to the user. */
-    message: z.string(),
-    /** Echoes the `X-Request-Id` header so a user report can be matched to server logs. */
-    requestId: z.string().optional(),
-    /** Present with `VALIDATION_ERROR`. */
-    details: z.array(ValidationErrorDetailSchema).optional(),
-  }),
+/** The error itself, without the envelope; also used as the `error` of a failed job. */
+export const ApiErrorBodySchema = z.object({
+  /** Clients branch on this, not on `message`. */
+  code: ApiErrorCodeSchema,
+  /** Human-readable description, safe to show to the user. */
+  message: z.string(),
+  /** Echoes the `X-Request-Id` header so a user report can be matched to server logs. */
+  requestId: z.string().optional(),
+  /** Present with `VALIDATION_ERROR`. */
+  details: z.array(ValidationErrorDetailSchema).optional(),
 });
+
+export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
+
+/** Body of every non-2xx API response. */
+export const ApiErrorSchema = z.object({ error: ApiErrorBodySchema });
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;
