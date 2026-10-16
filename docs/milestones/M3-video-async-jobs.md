@@ -1,0 +1,192 @@
+# M3 — Video, async jobs, SSE progress
+
+**Goal:** the user uploads a **video or audio** file of up to ~60 minutes and watches live progress by stage
+until the result appears; the job can be cancelled at any moment. Audio is extracted **in the browser**
+(ffmpeg.wasm) with a **server-side ffmpeg fallback**. Processing becomes **asynchronous**: the server
+returns a `jobId` immediately and streams progress over **Server-Sent Events**.
+
+**Branch:** `feature/m3-video-async-jobs` → PR into `main`.
+
+Work in the phases below. **After each phase stop, show a short summary of what was created and why,
+run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+
+**Cost rule (unchanged):** automated tests and CI never call OpenAI or Anthropic. Real calls only in Phase 7.
+
+**Prerequisite (developer, once):** ffmpeg on Windows — `winget install --id Gyan.FFmpeg`, then a new terminal,
+`ffmpeg -version` and `ffprobe -version` must work.
+
+---
+
+## Phase 1 — Shared contract (`@voxscribe/shared`)
+
+- `src/constants/media.ts` (extend/replace `upload.ts` from M1, keep exports backward-compatible or update usages):
+  - `MAX_TRANSCRIPTION_BYTES = 25 MB` (OpenAI limit — what we may send upstream)
+  - `MAX_SERVER_UPLOAD_BYTES = 100 MB` (what the server accepts; matches the Cloudflare proxy body limit we hit in M5)
+  - `MAX_CLIENT_VIDEO_BYTES = 500 MB` (largest file we try to process with ffmpeg.wasm; tune in Phase 7)
+  - `MAX_MEDIA_DURATION_SEC = 3600`
+  - `EXTRACT_AUDIO_BITRATE_KBPS = 48` — comment: 60 min × 48 kbps ≈ 21.6 MB < 25 MB, so **no audio chunking** is needed
+  - accepted **video** types/extensions (`video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`; `.mp4 .mov .webm .mkv`)
+    - `isAcceptedVideoFile`, `isAcceptedMediaFile`
+- `src/schemas/job.ts`:
+  - `JobStageSchema`: `'queued' | 'extracting' | 'transcribing' | 'translating' | 'summarizing'` (server-side stages)
+  - `JobStatusSchema`: `'pending' | 'running' | 'completed' | 'failed' | 'cancelled'`
+  - `JobSnapshotSchema`: `{ id, status, stage, progress?: { done, total }, createdAt, updatedAt, result?, error? }`
+    (`result` = the M2 `TranscribeResponseSchema`, `error` = `ApiError['error']`)
+  - `JobEventSchema` — **discriminated union on `type`**:
+    `snapshot` (full `JobSnapshot`) · `stage` (`{ stage }`) · `progress` (`{ stage, done, total }`) ·
+    `completed` (`{ result }`) · `failed` (`{ error }`) · `cancelled` (`{}`)
+  - `CreateJobResponseSchema`: `{ jobId }`
+- `ApiErrorCode` — add `MEDIA_TOO_LONG` (413), `EXTRACTION_FAILED` (422), `JOB_NOT_FOUND` (404),
+  `JOB_QUEUE_FULL` (503), `JOB_CANCELLED`.
+- Unit tests: media helpers; every event variant parses; unknown `type` fails.
+
+**Check:** `pnpm nx run shared:test` and `shared:typecheck` pass.
+
+## Phase 2 — Server media tooling (`apps/api`)
+
+```
+src/media/temp-files.ts   # createTempDir(), withTempDir(fn) — os.tmpdir()/voxscribe/<uuid>, removed in finally
+src/media/ffmpeg.ts       # probeDuration(path, signal), extractAudio(input, output, { bitrateKbps, signal })
+```
+
+- Call ffmpeg/ffprobe with `child_process.spawn(bin, argsArray)` — **never** a shell string, never `exec`
+  (file names come from users). Do **not** use `fluent-ffmpeg` (archived). Explain both choices in the summary.
+- Extraction: mono, 16 kHz, mp3 at `EXTRACT_AUDIO_BITRATE_KBPS`; `-vn`; `AbortSignal` kills the process;
+  non-zero exit → `MediaProcessingError` with ffmpeg's last stderr lines (logged, not returned to the client).
+- `config/env.ts` — add `FFMPEG_PATH` / `FFPROBE_PATH` (default `ffmpeg` / `ffprobe`), `TEMP_DIR` (optional),
+  `MAX_CONCURRENT_JOBS` (default `2`), `MAX_QUEUED_JOBS` (default `10`), `JOB_TTL_MS` (default `1800000`).
+- Startup check: if ffmpeg/ffprobe are missing, log a **warning** (server fallback disabled) — don't crash.
+- Tests:
+  - unit: argument building (snapshot of the args array), abort kills the child (mocked `spawn`)
+  - integration (real ffmpeg): generate a 3-second fixture in the test with ffmpeg's `lavfi` sine source
+    (**no binary fixtures committed**), probe → ~3 s, extract → valid mp3; **skip** with a clear message if ffmpeg is absent
+- CI: install ffmpeg in the workflow (`apt-get install -y ffmpeg`) so the integration test runs there.
+
+**Check:** `pnpm nx run api:test` passes locally (Windows) and the integration test is not skipped.
+
+## Phase 3 — Job system (`apps/api`)
+
+```
+src/jobs/job-store.ts    # in-memory Map<jobId, Job>; per-job EventEmitter; TTL cleanup of finished jobs
+src/jobs/job-runner.ts   # queue + concurrency limit (MAX_CONCURRENT_JOBS); AbortController per job
+src/jobs/types.ts
+```
+
+- Job lifecycle: `pending/queued` → `running` (stages) → `completed | failed | cancelled`. Queue full → `JOB_QUEUE_FULL`.
+- `processMedia` (from M2) gets an `onProgress` callback and a `signal`; stages it reports:
+  `extracting` (server fallback only) → `transcribing` → `translating` with `{ done, total }` chunks | `summarizing`.
+- Every state change emits a `JobEvent` (validated with the shared schema in dev/test).
+- Cancel: abort the controller → ffmpeg killed, upstream HTTP calls aborted, temp files removed, status `cancelled`.
+- Temp files are deleted in `finally` on **every** path (success, failure, cancel). Uploaded media and texts
+  are never kept after the job; only the result in memory until TTL.
+- Duration check with `probeDuration` before any upstream call → `MEDIA_TOO_LONG`.
+- Leave a typed `ownerId?: string` on the job (filled in M4) — note it in Follow-ups, don't implement auth.
+- Tests (fakes + `vi` fake timers): lifecycle events in order; concurrency never exceeds the limit; queue full;
+  cancel while queued and while running (fake provider sees the abort); temp dir removed on all paths;
+  TTL removes finished jobs; translation progress reports `done/total`.
+
+**Check:** `pnpm nx run api:test` passes.
+
+## Phase 4 — API endpoints
+
+| Method & path              | Does                                                                                                                                                        | Success             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `POST /api/jobs`           | multipart `file` + M2 options; multer **disk** storage into the job temp dir, limit `MAX_SERVER_UPLOAD_BYTES`; accepts audio **and** video; creates the job | `202 { jobId }`     |
+| `GET /api/jobs/:id`        | current snapshot                                                                                                                                            | `200 JobSnapshot`   |
+| `GET /api/jobs/:id/events` | SSE stream                                                                                                                                                  | `text/event-stream` |
+| `DELETE /api/jobs/:id`     | cancel                                                                                                                                                      | `204`               |
+
+- Remove `POST /api/transcribe` (one code path; the web app moves to jobs in this milestone).
+- Server decides per upload: audio ≤ 25 MB → transcribe as is; video or audio > 25 MB → `extractAudio` first.
+- **SSE details** (explain each in the summary): headers `Content-Type: text/event-stream`,
+  `Cache-Control: no-cache`, `X-Accel-Buffering: no`; first event = `snapshot` (makes reconnects idempotent);
+  heartbeat comment every 15 s (proxies close idle connections — Cloudflare after ~100 s);
+  stream ends after a terminal event; listener removed on `req.on('close')` (no leaks).
+- Validation errors (options, type, size) happen **before** a job is created → normal 4xx `ApiError`.
+- Tests: create → 202; unknown id → 404 `JOB_NOT_FOUND`; delete → 204 and the stream emits `cancelled`;
+  SSE: start the app on port 0, read the stream with `fetch` + `eventsource-parser` (dev dep), assert
+  `snapshot → stage… → completed`; each event parses with `JobEventSchema`; client disconnect removes the listener.
+
+**Check:** with fake providers, `curl -N http://localhost:3000/api/jobs/<id>/events` shows events arriving live.
+
+## Phase 5 — Web: browser-side audio extraction (`apps/web`)
+
+- `@ffmpeg/ffmpeg` + `@ffmpeg/util`, **single-threaded core**, core files **self-hosted** (served by Vite from the
+  package via `?url` imports or copied to `public/` — no CDN; it matters for CSP in M8).
+  Explain why single-threaded: the multi-threaded core needs `SharedArrayBuffer` → COOP/COEP headers on the whole site.
+- **Lazy loading:** ffmpeg.wasm is imported dynamically only when a video (or audio > 25 MB) is chosen —
+  it must not be in the main bundle (check the build output and mention the chunk size).
+- `features/media/extract-audio.ts` — `extractAudio(file, { onProgress, signal })`: same output settings as the
+  server (mono, 16 kHz, 48 kbps mp3), returns a `File`; `signal` terminates ffmpeg.
+- Decision rule (`features/media/plan-upload.ts`, pure function + unit tests):
+  1. audio ≤ 25 MB → upload as is
+  2. video or audio > 25 MB and ≤ `MAX_CLIENT_VIDEO_BYTES` → extract in the browser, upload the mp3
+  3. browser extraction fails/unsupported and file ≤ `MAX_SERVER_UPLOAD_BYTES` → upload original (server fallback)
+  4. otherwise → friendly "file too large" error, nothing uploaded
+- **Upload with progress:** `fetch` has no upload progress — use `XMLHttpRequest` (`upload.onprogress`) wrapped in
+  a promise with `AbortSignal` support; explain this in the summary.
+- Tests: `plan-upload` table tests for every branch; upload helper with a mocked XHR (progress events, abort).
+  (ffmpeg.wasm itself is not unit-tested — covered by the manual run and Playwright later.)
+
+**Check:** `pnpm build` — ffmpeg is in a separate lazy chunk; in the browser, a short mp4 is converted locally
+(Network tab shows the small mp3 being uploaded, not the video).
+
+## Phase 6 — Web: job tracking, progress UI, cancel
+
+- `api/jobs.ts`:
+  - `useCreateJobMutation()` — the XHR upload from Phase 5, returns `jobId`
+  - `useJobEvents(jobId)` — `EventSource` on `/api/jobs/:id/events`; every message parsed with `JobEventSchema`;
+    events **written into the TanStack Query cache** (`setQueryData(['job', id], …)`) so components read one
+    source of truth via `useQuery`; `EventSource` closed on terminal event and in the `useEffect` cleanup
+    (must behave under React StrictMode double-mount — explain how)
+  - `useCancelJobMutation()` — `DELETE`
+- `features/transcribe/ProgressStepper.tsx` — client + server stages in one list:
+  Preparing → Extracting audio (%) → Uploading (%) → Transcribing → Translating (n/m) | Summarizing → Done.
+  Skipped stages are not shown (e.g. no extraction for small audio). `aria-live="polite"` announces stage changes.
+- Cancel button available in every stage: aborts browser extraction, the upload, or the server job — whichever is active.
+- The form is disabled while a job runs; after completion `ResultView` from M2 shows the result.
+- `errorMessages.ts` — new codes (`MEDIA_TOO_LONG`, `EXTRACTION_FAILED`, `JOB_QUEUE_FULL`, …).
+- Tests (RTL; mocked `EventSource` class and XHR): stepper reflects a scripted event sequence; translation
+  shows `2/5`; cancel during upload aborts and calls nothing else; cancel while running calls `DELETE`;
+  unmount closes the `EventSource`; `failed` event shows the friendly message.
+
+**Check:** with fake providers (set `delayMs` so stages are visible), `pnpm dev` → the whole flow with live progress and cancel.
+
+## Phase 7 — Real run + docs
+
+- **Manual check with real keys** (developer): 20-min English video → Russian summary; 10-min video → Russian
+  translation (chunk progress visible); the same video with browser extraction disabled (dev toggle or a
+  query flag) → server fallback works; cancel mid-transcription; a file over 60 min → `MEDIA_TOO_LONG` before
+  any upstream call. Put timings (browser extraction vs server extraction, total) and the ffmpeg.wasm chunk size in the PR.
+- If 500 MB is too much for the browser in practice, lower `MAX_CLIENT_VIDEO_BYTES` and note it.
+- `README.md` — video support, ffmpeg prerequisite (Windows/Linux), job API table, progress screenshot/GIF placeholder.
+- `docs/adr/0004-async-jobs-and-sse.md` — polling vs SSE vs WebSockets; in-memory jobs and the single-instance
+  constraint (what changes on AWS/serverless); consequences.
+- `docs/adr/0005-audio-extraction-in-browser.md` — browser-first with server fallback; single-threaded core;
+  48 kbps mono → no audio chunking under 60 min; size limits and why.
+- Mark M3 as done in the README roadmap.
+
+---
+
+## Definition of Done
+
+- [ ] Video and audio up to 60 min work end to end with live progress by stage
+- [ ] Browser extraction is the default; server fallback works; ffmpeg.wasm is lazy-loaded
+- [ ] Cancel works at every stage and leaves no temp files and no running upstream calls
+- [ ] SSE survives reconnects (snapshot first) and is not cut by idle proxies (heartbeat)
+- [ ] All events are validated with shared zod schemas on both sides
+- [ ] Fake providers: whole flow without keys/network; CI green, including the ffmpeg integration test
+- [ ] No media, transcript or output text kept after a job or written to logs
+- [ ] README updated, ADR-0004 and ADR-0005 in place
+
+## Out of scope for M3
+
+Auth and job ownership (M4), deployment (M5), audit log (M6), drag-and-drop and design polish (M7), Playwright (M8),
+subtitles/timestamps, resumable uploads, persistence of jobs across restarts.
+
+## Follow-ups
+
+_(Claude Code: add ideas here instead of implementing them.)_
+
+- M4: set `ownerId` on jobs; only the owner may read events or cancel.
+- Jobs are lost on restart and tied to one instance — acceptable on one Hetzner server, see ADR-0004.

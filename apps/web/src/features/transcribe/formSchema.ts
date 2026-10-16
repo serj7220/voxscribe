@@ -1,4 +1,8 @@
-import { isAcceptedAudioFile, MAX_UPLOAD_BYTES, TranscribeOptionsSchema } from '@voxscribe/shared';
+import {
+  isAcceptedAudioFile,
+  MAX_TRANSCRIPTION_BYTES,
+  TranscribeOptionsSchema,
+} from '@voxscribe/shared';
 import { z } from 'zod';
 
 import { getMessageForCode } from './errorMessages';
@@ -16,7 +20,7 @@ export const TranscribeFormSchema = TranscribeOptionsSchema.extend({
       error: getMessageForCode('UNSUPPORTED_MEDIA_TYPE'),
       abort: true,
     })
-    .refine((file) => file.size <= MAX_UPLOAD_BYTES, {
+    .refine((file) => file.size <= MAX_TRANSCRIPTION_BYTES, {
       error: getMessageForCode('FILE_TOO_LARGE'),
     }),
 });

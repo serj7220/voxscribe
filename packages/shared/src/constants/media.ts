@@ -1,0 +1,118 @@
+const MB = 1024 * 1024;
+
+/**
+ * Largest file we may send to transcription: OpenAI's endpoint rejects uploads above 25 MB.
+ * Anything bigger has to go through audio extraction first (in the browser or on the server).
+ *
+ * Other `gpt-4o-transcribe` limits (OpenAI docs, checked 2026-10-10): no documented maximum
+ * duration, but a 16,000-token context window and 2,000 max output tokens — roughly 10–15 minutes
+ * of continuous speech, so a longer recording that fits into 25 MB may come back truncated.
+ */
+export const MAX_TRANSCRIPTION_BYTES = 25 * MB;
+
+/**
+ * Largest upload the API accepts. Matches the request body limit of the Cloudflare proxy in
+ * front of the server (M5): a bigger body would be cut off there before it reaches us.
+ */
+export const MAX_SERVER_UPLOAD_BYTES = 100 * MB;
+
+/**
+ * Largest file the browser tries to process with ffmpeg.wasm. The whole file is held in the
+ * WebAssembly memory, so this is bounded by the tab's memory, not by the network.
+ */
+export const MAX_CLIENT_VIDEO_BYTES = 500 * MB;
+
+/** Longest recording we process (checked with ffprobe before any upstream call). */
+export const MAX_MEDIA_DURATION_SEC = 60 * 60;
+
+/**
+ * Settings of the extracted audio — the same in the browser (ffmpeg.wasm) and on the server
+ * (ffmpeg), so both paths send the transcription provider identical input.
+ *
+ * Speech needs neither stereo nor more than 16 kHz. At 48 kbps, 60 min × 48 kbps ≈ 21.6 MB, which
+ * is under `MAX_TRANSCRIPTION_BYTES` — so any recording within `MAX_MEDIA_DURATION_SEC` fits into
+ * one upstream request and **no audio chunking** is needed.
+ */
+export const EXTRACT_AUDIO_BITRATE_KBPS = 48;
+export const EXTRACT_AUDIO_SAMPLE_RATE_HZ = 16_000;
+export const EXTRACT_AUDIO_CHANNELS = 1;
+
+/**
+ * MIME types browsers actually report for the audio formats OpenAI accepts.
+ * Several formats have more than one spelling (`audio/wav` vs `audio/x-wav`).
+ */
+export const ACCEPTED_AUDIO_MIME_TYPES = [
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/webm',
+  'audio/ogg',
+  'audio/flac',
+  'audio/x-flac',
+] as const;
+
+/**
+ * Fallback when the MIME type is unhelpful: on Windows the browser takes it from the registry,
+ * so it is sometimes empty, `application/octet-stream`, or `video/webm` for an audio-only webm.
+ */
+export const ACCEPTED_AUDIO_EXTENSIONS = [
+  '.mp3',
+  '.wav',
+  '.m4a',
+  '.webm',
+  '.ogg',
+  '.flac',
+] as const;
+
+/** Video containers we extract audio from. */
+export const ACCEPTED_VIDEO_MIME_TYPES = [
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'video/x-matroska',
+] as const;
+
+/** `.webm` is in both lists on purpose: the container holds either audio only or video. */
+export const ACCEPTED_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.mkv'] as const;
+
+/** The subset of `File` (browser) / multer's file info that the checks need. */
+export interface MediaFileInfo {
+  name: string;
+  type: string;
+}
+
+/**
+ * True if the MIME type **or** the extension is in the lists. This is a usability check,
+ * not a security boundary: both values come from the client, and ffmpeg / the transcription
+ * provider validate the actual content.
+ */
+function matchesMediaType(
+  { name, type }: MediaFileInfo,
+  mimeTypes: readonly string[],
+  extensions: readonly string[],
+): boolean {
+  // Drop parameters such as `audio/webm;codecs=opus`.
+  const mimeType = type.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (mimeTypes.includes(mimeType)) {
+    return true;
+  }
+
+  const lowerName = name.toLowerCase();
+  return extensions.some((extension) => lowerName.endsWith(extension));
+}
+
+export function isAcceptedAudioFile(file: MediaFileInfo): boolean {
+  return matchesMediaType(file, ACCEPTED_AUDIO_MIME_TYPES, ACCEPTED_AUDIO_EXTENSIONS);
+}
+
+export function isAcceptedVideoFile(file: MediaFileInfo): boolean {
+  return matchesMediaType(file, ACCEPTED_VIDEO_MIME_TYPES, ACCEPTED_VIDEO_EXTENSIONS);
+}
+
+/** Anything we can process: audio as is, video after audio extraction. */
+export function isAcceptedMediaFile(file: MediaFileInfo): boolean {
+  return isAcceptedAudioFile(file) || isAcceptedVideoFile(file);
+}

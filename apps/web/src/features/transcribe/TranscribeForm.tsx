@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ACCEPTED_AUDIO_EXTENSIONS,
   ACCEPTED_AUDIO_MIME_TYPES,
-  MAX_UPLOAD_BYTES,
+  MAX_TRANSCRIPTION_BYTES,
   type OutputMode,
 } from '@voxscribe/shared';
 import { useId } from 'react';
@@ -19,7 +19,7 @@ import { ModeSelector } from './ModeSelector';
 
 /** Hint for the browser's file picker; the real check is the form schema and the API. */
 const ACCEPT = [...ACCEPTED_AUDIO_EXTENSIONS, ...ACCEPTED_AUDIO_MIME_TYPES].join(',');
-const MAX_UPLOAD_MB = Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024));
+const MAX_UPLOAD_MB = Math.floor(MAX_TRANSCRIPTION_BYTES / (1024 * 1024));
 
 const submitLabel: Record<OutputMode, string> = {
   transcript: 'Transcribe',

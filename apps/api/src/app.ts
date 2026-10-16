@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from '@voxscribe/shared';
+import { MAX_TRANSCRIPTION_BYTES } from '@voxscribe/shared';
 import express, { type Express } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -34,7 +34,7 @@ export function createApp({
   transcriptionProvider,
   llmProvider,
   llm,
-  maxUploadBytes = MAX_UPLOAD_BYTES,
+  maxUploadBytes = MAX_TRANSCRIPTION_BYTES,
 }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
