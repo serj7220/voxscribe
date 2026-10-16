@@ -190,3 +190,7 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - M4: set `ownerId` on jobs; only the owner may read events or cancel.
 - Jobs are lost on restart and tied to one instance — acceptable on one Hetzner server, see ADR-0004.
+- Server ffmpeg has no time limit of its own: a stuck process stops only on cancel. Consider a per-job
+  deadline and ffmpeg resource limits (`-threads`, container CPU/memory caps) in M5/M8.
+- The "ffmpeg integration test skipped" warning is visible only with `--reporter=verbose` (Vitest hides
+  console output of skipped files); in CI the test fails instead of skipping, so nothing is lost there.

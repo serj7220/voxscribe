@@ -2,6 +2,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { createLogger } from './lib/logger';
+import { createMediaTools } from './media/ffmpeg';
 import { createLlmProvider } from './providers/llm';
 import { createTranscriptionProvider } from './providers/transcription';
 
@@ -11,6 +12,7 @@ const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === 'development' });
 const transcriptionProvider = createTranscriptionProvider(env);
 const llmProvider = createLlmProvider(env);
+const mediaTools = createMediaTools({ ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH });
 const app = createApp({
   logger,
   version: packageJson.version,
@@ -35,6 +37,18 @@ const server = app.listen(env.PORT, (error) => {
     },
     `API listening on http://localhost:${env.PORT}`,
   );
+});
+
+// Not fatal: the browser extracts audio itself, the server copy is only a fallback.
+void mediaTools.getVersions().then((versions) => {
+  if (versions.ffmpeg && versions.ffprobe) {
+    logger.info({ ffmpeg: versions.ffmpeg, ffprobe: versions.ffprobe }, 'ffmpeg found');
+  } else {
+    logger.warn(
+      { ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH, ...versions },
+      'ffmpeg/ffprobe not found — server-side audio extraction is disabled',
+    );
+  }
 });
 
 function shutdown(signal: NodeJS.Signals): void {
