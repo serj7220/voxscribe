@@ -23,6 +23,18 @@ export const EnvSchema = z
     LLM_MAX_OUTPUT_TOKENS: positiveInt.default(8000),
     TRANSLATION_CHUNK_CHARS: positiveInt.default(12_000),
     TRANSLATION_CONCURRENCY: positiveInt.max(10).default(3),
+    // Binary names resolve through PATH; set full paths if ffmpeg isn't on PATH.
+    FFMPEG_PATH: z.string().min(1).default('ffmpeg'),
+    FFPROBE_PATH: z.string().min(1).default('ffprobe'),
+    // Parent of the per-job temp dirs; the OS temp dir when unset (or empty).
+    TEMP_DIR: z
+      .string()
+      .optional()
+      .transform((value) => (value === '' ? undefined : value)),
+    MAX_CONCURRENT_JOBS: positiveInt.default(2),
+    MAX_QUEUED_JOBS: z.coerce.number().int().nonnegative().default(10),
+    // How long a finished job (and its result) stays readable.
+    JOB_TTL_MS: positiveInt.default(30 * 60 * 1000),
   })
   // Reshape into unions on the provider variables: after checking `=== 'openai'`, TypeScript
   // knows OPENAI_API_KEY is a string, so consumers need no second runtime check.

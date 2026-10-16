@@ -34,7 +34,35 @@ describe('loadEnv', () => {
       LLM_MAX_OUTPUT_TOKENS: 8000,
       TRANSLATION_CHUNK_CHARS: 12_000,
       TRANSLATION_CONCURRENCY: 3,
+      FFMPEG_PATH: 'ffmpeg',
+      FFPROBE_PATH: 'ffprobe',
+      MAX_CONCURRENT_JOBS: 2,
+      MAX_QUEUED_JOBS: 10,
+      JOB_TTL_MS: 1_800_000,
     });
+  });
+
+  it('reads the media and job settings', () => {
+    const env = loadEnv({
+      ...FAKES,
+      FFMPEG_PATH: 'C:\\ffmpeg\\bin\\ffmpeg.exe',
+      TEMP_DIR: 'D:\\tmp',
+      MAX_CONCURRENT_JOBS: '4',
+      MAX_QUEUED_JOBS: '0',
+      JOB_TTL_MS: '60000',
+    });
+
+    expect(env).toMatchObject({
+      FFMPEG_PATH: 'C:\\ffmpeg\\bin\\ffmpeg.exe',
+      TEMP_DIR: 'D:\\tmp',
+      MAX_CONCURRENT_JOBS: 4,
+      MAX_QUEUED_JOBS: 0,
+      JOB_TTL_MS: 60_000,
+    });
+  });
+
+  it('treats an empty TEMP_DIR as unset', () => {
+    expect(loadEnv({ ...FAKES, TEMP_DIR: '' }).TEMP_DIR).toBeUndefined();
   });
 
   it('coerces numbers from strings', () => {
