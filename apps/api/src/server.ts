@@ -48,9 +48,6 @@ const jobs = createJobs({
 const app = createApp({
   logger,
   version: packageJson.version,
-  transcriptionProvider,
-  llmProvider,
-  llm,
   jobs,
   tempDir: env.TEMP_DIR,
 });

@@ -1,55 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { FakeXhr, installNetworkFakes } from '../test/fakes';
 import { ApiRequestError } from './client';
 import { uploadWithProgress } from './upload';
 
 const Schema = z.object({ jobId: z.string() });
 
-/** Just enough of XMLHttpRequest: the test drives progress and the outcome by hand. */
-class FakeXhr extends EventTarget {
-  static last: FakeXhr | undefined;
-
-  readonly upload = new EventTarget();
-  readonly open = vi.fn();
-  readonly send = vi.fn();
-  readonly abort = vi.fn(() => {
-    this.dispatchEvent(new Event('abort'));
-  });
-  status = 0;
-  responseText = '';
-
-  constructor() {
-    super();
-    FakeXhr.last = this;
-  }
-
-  progress(loaded: number, total: number) {
-    this.upload.dispatchEvent(
-      Object.assign(new Event('progress'), { lengthComputable: true, loaded, total }),
-    );
-  }
-
-  respond(status: number, body: string) {
-    this.status = status;
-    this.responseText = body;
-    this.dispatchEvent(new Event('load'));
-  }
-}
-
 function setup() {
-  vi.stubGlobal('XMLHttpRequest', FakeXhr);
+  installNetworkFakes();
   const body = new FormData();
   body.append('mode', 'transcript');
   return { body };
 }
 
-function lastXhr(): FakeXhr {
-  if (!FakeXhr.last) {
-    throw new Error('no request was sent');
-  }
-  return FakeXhr.last;
-}
+const lastXhr = () => FakeXhr.last();
 
 describe('uploadWithProgress', () => {
   it('posts the body to /api and resolves with the validated response', async () => {
@@ -137,13 +102,12 @@ describe('uploadWithProgress', () => {
 
   it('sends nothing when the signal is already aborted', async () => {
     const { body } = setup();
-    FakeXhr.last = undefined;
     const controller = new AbortController();
     controller.abort();
 
     await expect(
       uploadWithProgress({ path: '/jobs', body, schema: Schema, signal: controller.signal }),
     ).rejects.toBe(controller.signal.reason);
-    expect(FakeXhr.last).toBeUndefined();
+    expect(FakeXhr.instances).toHaveLength(0);
   });
 });

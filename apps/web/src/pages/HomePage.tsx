@@ -1,20 +1,31 @@
-import type { OutputMode } from '@voxscribe/shared';
-import { useState } from 'react';
-
-import { useTranscribeMutation } from '../api/transcribe';
-import { getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
+import { getMessageForCode, getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
+import { buildProgressSteps, describeActiveStep } from '../features/transcribe/progress-steps';
+import { ProgressStepper } from '../features/transcribe/ProgressStepper';
 import { ResultView } from '../features/transcribe/ResultView';
 import { TranscribeForm } from '../features/transcribe/TranscribeForm';
+import { useTranscribeJob } from '../features/transcribe/useTranscribeJob';
 
-const pendingText: Record<OutputMode, string> = {
-  transcript: 'Transcribing… this can take up to a minute.',
-  translation: 'Transcribing and translating… long files can take a few minutes.',
-  summary: 'Transcribing and summarizing… long files can take a few minutes.',
-};
+export interface HomePageProps {
+  /** Tests switch browser extraction off (jsdom has no ffmpeg.wasm). */
+  canExtractInBrowser?: boolean;
+}
 
-export function HomePage() {
-  const [extractProgress, setExtractProgress] = useState<number | undefined>();
-  const transcription = useTranscribeMutation({ onExtractProgress: setExtractProgress });
+export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
+  const transcription = useTranscribeJob(
+    canExtractInBrowser === undefined ? {} : { canExtractInBrowser },
+  );
+  const { client, run, job, jobError, isActive } = transcription;
+  const steps = buildProgressSteps(client, run, job);
+
+  const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
+  let errorMessage: string | undefined;
+  if (client.phase === 'failed') {
+    errorMessage = getTranscribeErrorMessage(client.error);
+  } else if (job?.status === 'failed' && job.error) {
+    errorMessage = getMessageForCode(job.error.code);
+  } else if (jobError) {
+    errorMessage = getTranscribeErrorMessage(jobError);
+  }
 
   return (
     <section className="mx-auto flex max-w-2xl flex-col gap-8">
@@ -28,37 +39,36 @@ export function HomePage() {
 
       <div className="flex flex-col gap-4">
         <TranscribeForm
-          isPending={transcription.isPending}
-          onSubmit={(values) => {
-            transcription.mutate(values);
-          }}
-          onFileChange={() => {
-            transcription.reset();
-          }}
+          isPending={isActive}
+          onSubmit={transcription.start}
+          onFileChange={transcription.reset}
         />
+
+        {steps && <ProgressStepper steps={steps} />}
+
+        {isActive && (
+          <button
+            type="button"
+            onClick={transcription.cancel}
+            className="self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+        )}
 
         {/* Always rendered: a live region announces changes only if it exists before they happen. */}
         <div aria-live="polite" className="text-sm">
-          {transcription.isPending && (
-            <p className="flex items-center gap-2 text-slate-600">
-              <span
-                aria-hidden="true"
-                className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700"
-              />
-              {extractProgress === undefined
-                ? pendingText[transcription.variables.mode]
-                : `Extracting audio in your browser… ${Math.round(extractProgress * 100)}%`}
-            </p>
-          )}
-          {transcription.isError && (
+          {steps && <span className="sr-only">{describeActiveStep(steps)}</span>}
+          {cancelled && <p className="text-slate-600">Cancelled. Nothing was kept.</p>}
+          {errorMessage !== undefined && (
             <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-              {getTranscribeErrorMessage(transcription.error)}
+              {errorMessage}
             </p>
           )}
         </div>
       </div>
 
-      {transcription.isSuccess && <ResultView result={transcription.data} />}
+      {job?.status === 'completed' && job.result && <ResultView result={job.result} />}
     </section>
   );
 }

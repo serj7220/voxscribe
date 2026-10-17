@@ -209,6 +209,15 @@ _(Claude Code: add ideas here instead of implementing them.)_
   of `fetchFile`). Until Phase 6 the form still posts to the old `/api/transcribe`: a video whose browser
   extraction fails falls back to uploading the original, which that route answers with 415. The rule
   "audio ≤ 25 MB goes as is" is now `canTranscribeAsIs` in `@voxscribe/shared` (browser and server).
+- Phase 6 notes: `POST /api/transcribe` is removed (API route + tests, web client); `createApp` now takes
+  only `jobs` (+ upload limit, temp dir, heartbeat). The job query doesn't fetch on its own — the SSE
+  snapshot fills it; a GET runs only when the stream is refused (e.g. an expired job → `JOB_NOT_FOUND`).
+- M7 (UX): leaving or reloading the page while a job runs stops the browser part, but the server job
+  keeps running (and costs money) until it finishes; the job id is lost on reload. Options: `DELETE` via
+  `navigator.sendBeacon` on `pagehide`, or keep the id in `sessionStorage` and resume the stream (the
+  snapshot-first stream already supports that).
+- Translation progress can jump (1/4 → 3/4): chunks run in parallel (`TRANSLATION_CONCURRENCY`) and
+  finish together. Expected; mention in the README if it confuses anyone.
 - `FILE_TOO_LARGE` says "500 MB"; without WebAssembly the real limit is 100 MB (rare, kept simple).
 - The main web bundle is ~493 kB (153 kB gzip) — check what's in it (React Query devtools in production?)
   in M7/M8.
