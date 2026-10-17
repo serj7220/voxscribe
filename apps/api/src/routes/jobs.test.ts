@@ -18,7 +18,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../app';
 import type { Jobs, JobsOptions } from '../jobs';
-import { createFakeLlmProvider } from '../providers/llm/fake';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
 import { createTestJobs } from '../test/create-test-jobs';
 
@@ -50,12 +49,9 @@ function createTestApp(jobOptions: Partial<JobsOptions> = {}, appJobs?: Jobs) {
   return createApp({
     logger: pino({ level: 'silent' }),
     version: 'test',
-    transcriptionProvider: createFakeTranscriptionProvider(),
-    llmProvider: createFakeLlmProvider(),
-    llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
     jobs: appJobs ?? jobs,
     tempDir: baseDir,
-    maxJobUploadBytes: 1024,
+    maxUploadBytes: 1024,
     sseHeartbeatMs: 20,
   });
 }

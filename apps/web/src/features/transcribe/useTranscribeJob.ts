@@ -1,0 +1,155 @@
+import type { JobSnapshot, OutputMode } from '@voxscribe/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import {
+  type CreateJobRequest,
+  isTerminalJob,
+  useCancelJobMutation,
+  useCreateJobMutation,
+  useJobEvents,
+  useJobQuery,
+} from '../../api/jobs';
+import { planUpload, supportsBrowserExtraction } from '../media/plan-upload';
+import { prepareUpload } from '../media/prepare-upload';
+
+/**
+ * What happens in the browser before the job exists. After the upload the server's job is the
+ * source of truth (in the Query cache), so `job` holds only its id.
+ */
+export type ClientPhase =
+  | { phase: 'idle' }
+  | { phase: 'preparing' }
+  | { phase: 'extracting'; ratio: number }
+  | { phase: 'uploading'; ratio: number }
+  | { phase: 'job'; jobId: string }
+  | { phase: 'failed'; error: unknown }
+  | { phase: 'cancelled' };
+
+/** Fixed at the start of a run, so the stepper knows which steps to show. */
+export interface RunInfo {
+  mode: OutputMode;
+  extractInBrowser: boolean;
+  /** The original goes up and the server extracts the audio (also after a browser failure). */
+  extractOnServer: boolean;
+}
+
+export interface TranscribeJob {
+  client: ClientPhase;
+  run: RunInfo | undefined;
+  job: JobSnapshot | undefined;
+  /** An error loading the job's snapshot (e.g. it expired before the stream opened). */
+  jobError: unknown;
+  /** True from the click until the job has finished. */
+  isActive: boolean;
+  start: (request: CreateJobRequest) => void;
+  /** Stops whatever runs now: browser extraction, the upload, or the server job. */
+  cancel: () => void;
+  reset: () => void;
+}
+
+/**
+ * One transcription from start to finish: browser extraction → upload with progress → server job
+ * with live events. Local state for the browser part (it never leaves this component), the
+ * Query cache for the server part.
+ */
+export function useTranscribeJob({
+  canExtractInBrowser = supportsBrowserExtraction(),
+}: { canExtractInBrowser?: boolean } = {}): TranscribeJob {
+  const [client, setClient] = useState<ClientPhase>({ phase: 'idle' });
+  const [run, setRun] = useState<RunInfo>();
+  const controllerRef = useRef<AbortController | undefined>(undefined);
+
+  const { mutateAsync: createJob } = useCreateJobMutation();
+  const { mutate: cancelJob } = useCancelJobMutation();
+  const jobId = client.phase === 'job' ? client.jobId : undefined;
+  useJobEvents(jobId);
+  const jobQuery = useJobQuery(jobId);
+  const job = jobId === undefined ? undefined : jobQuery.data;
+
+  // Leaving the page stops the browser-side work (extraction, upload).
+  useEffect(
+    () => () => {
+      controllerRef.current?.abort();
+    },
+    [],
+  );
+
+  const start = useCallback(
+    (request: CreateJobRequest) => {
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      const { signal } = controller;
+      // A run that was reset (another file chosen) must not touch the state any more.
+      const update = (next: ClientPhase) => {
+        if (controllerRef.current === controller) {
+          setClient(next);
+        }
+      };
+      const plan = planUpload(request.file, { canExtractInBrowser });
+      setRun({
+        mode: request.mode,
+        extractInBrowser: plan.kind === 'extract',
+        extractOnServer: plan.kind === 'upload-original',
+      });
+      setClient({ phase: 'preparing' });
+
+      void (async () => {
+        try {
+          const prepared = await prepareUpload(request.file, {
+            canExtractInBrowser,
+            signal,
+            onExtractProgress: (ratio) => {
+              update({ phase: 'extracting', ratio });
+            },
+          });
+          if (
+            plan.kind === 'extract' &&
+            !prepared.extractedInBrowser &&
+            controllerRef.current === controller
+          ) {
+            // Browser extraction failed and the original goes up: the server extracts instead.
+            setRun(
+              (current) =>
+                current && { ...current, extractInBrowser: false, extractOnServer: true },
+            );
+          }
+          update({ phase: 'uploading', ratio: 0 });
+          const newJobId = await createJob({
+            request: { ...request, file: prepared.file },
+            signal,
+            onProgress: ({ loaded, total }) => {
+              update({ phase: 'uploading', ratio: total === 0 ? 0 : loaded / total });
+            },
+          });
+          update({ phase: 'job', jobId: newJobId });
+        } catch (error) {
+          update(signal.aborted ? { phase: 'cancelled' } : { phase: 'failed', error });
+        }
+      })();
+    },
+    [canExtractInBrowser, createJob],
+  );
+
+  const cancel = useCallback(() => {
+    if (jobId === undefined) {
+      controllerRef.current?.abort();
+    } else {
+      cancelJob(jobId);
+    }
+  }, [cancelJob, jobId]);
+
+  const reset = useCallback(() => {
+    controllerRef.current?.abort();
+    controllerRef.current = undefined;
+    setClient({ phase: 'idle' });
+    setRun(undefined);
+  }, []);
+
+  const isActive =
+    client.phase === 'preparing' ||
+    client.phase === 'extracting' ||
+    client.phase === 'uploading' ||
+    (client.phase === 'job' && !jobQuery.isError && (job === undefined || !isTerminalJob(job)));
+
+  return { client, run, job, jobError: jobQuery.error, isActive, start, cancel, reset };
+}
