@@ -30,6 +30,7 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^24.19.1",
     "@types/supertest": "^7.2.1",
+    "eventsource-parser": "^4.1.2",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.1",
     "tsdown": "^0.23.0",

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createFakeLlmProvider } from './providers/llm/fake';
 import { createFakeTranscriptionProvider } from './providers/transcription/fake';
+import { createTestJobs } from './test/create-test-jobs';
 
 const app = createApp({
   logger: pino({ level: 'silent' }),
@@ -13,6 +14,7 @@ const app = createApp({
   transcriptionProvider: createFakeTranscriptionProvider(),
   llmProvider: createFakeLlmProvider(),
   llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
+  jobs: createTestJobs(),
 });
 
 describe('GET /api/health', () => {

@@ -36,6 +36,7 @@ describe('loadEnv', () => {
       TRANSLATION_CONCURRENCY: 3,
       FFMPEG_PATH: 'ffmpeg',
       FFPROBE_PATH: 'ffprobe',
+      FAKE_DELAY_MS: 0,
       MAX_CONCURRENT_JOBS: 2,
       MAX_QUEUED_JOBS: 10,
       JOB_TTL_MS: 1_800_000,

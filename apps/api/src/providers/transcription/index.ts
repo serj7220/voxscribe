@@ -15,6 +15,6 @@ export function createTranscriptionProvider(env: Env): TranscriptionProvider {
         timeoutMs: env.TRANSCRIBE_TIMEOUT_MS,
       });
     case 'fake':
-      return createFakeTranscriptionProvider();
+      return createFakeTranscriptionProvider({ delayMs: env.FAKE_DELAY_MS });
   }
 }

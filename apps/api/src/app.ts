@@ -1,14 +1,16 @@
-import { MAX_TRANSCRIPTION_BYTES } from '@voxscribe/shared';
+import { MAX_SERVER_UPLOAD_BYTES, MAX_TRANSCRIPTION_BYTES } from '@voxscribe/shared';
 import express, { type Express } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
+import type { Jobs } from './jobs';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { getRequestId, requestId } from './middleware/request-id';
 import type { LlmProvider } from './providers/llm';
 import type { TranscriptionProvider } from './providers/transcription';
 import { createHealthRouter } from './routes/health';
+import { createJobsRouter } from './routes/jobs';
 import { createTranscribeRouter } from './routes/transcribe';
 import type { ProcessMediaDeps } from './services/process-media';
 
@@ -21,6 +23,14 @@ export interface AppOptions {
   llm: ProcessMediaDeps['llm'];
   /** Upload size limit; tests lower it to check the 413 path without huge buffers. */
   maxUploadBytes?: number;
+  /** Job store and runner (`createJobs`); created by the caller, which also shuts them down. */
+  jobs: Jobs;
+  /** Upload size limit of `POST /api/jobs`; tests lower it. */
+  maxJobUploadBytes?: number;
+  /** Parent of the per-job temp dirs (`TEMP_DIR`). */
+  tempDir?: string | undefined;
+  /** SSE heartbeat interval; tests shorten it. */
+  sseHeartbeatMs?: number;
 }
 
 /**
@@ -35,6 +45,10 @@ export function createApp({
   llmProvider,
   llm,
   maxUploadBytes = MAX_TRANSCRIPTION_BYTES,
+  jobs,
+  maxJobUploadBytes = MAX_SERVER_UPLOAD_BYTES,
+  tempDir,
+  sseHeartbeatMs,
 }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -46,6 +60,15 @@ export function createApp({
   app.use(
     '/api',
     createTranscribeRouter({ transcriptionProvider, llmProvider, llm, maxUploadBytes }),
+  );
+  app.use(
+    '/api',
+    createJobsRouter({
+      ...jobs,
+      maxUploadBytes: maxJobUploadBytes,
+      ...(tempDir !== undefined && { tempDir }),
+      ...(sseHeartbeatMs !== undefined && { heartbeatMs: sseHeartbeatMs }),
+    }),
   );
 
   app.use(notFound);

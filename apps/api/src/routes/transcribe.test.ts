@@ -9,6 +9,7 @@ import type { LlmProvider } from '../providers/llm';
 import { createFakeLlmProvider } from '../providers/llm/fake';
 import type { TranscriptionInput, TranscriptionProvider } from '../providers/transcription';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
+import { createTestJobs } from '../test/create-test-jobs';
 
 const AUDIO = Buffer.from('fake mp3 bytes');
 const MP3 = { filename: 'talk.mp3', contentType: 'audio/mpeg' };
@@ -20,6 +21,7 @@ function createTestApp(options: Partial<AppOptions> = {}) {
     transcriptionProvider: createFakeTranscriptionProvider(),
     llmProvider: createFakeLlmProvider(),
     llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
+    jobs: createTestJobs(),
     ...options,
   });
 }

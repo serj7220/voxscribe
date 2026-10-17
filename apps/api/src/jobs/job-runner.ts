@@ -28,6 +28,10 @@ export interface JobRunner {
    * already finished stays as it is (`true`, idempotent).
    */
   cancel(id: string): Promise<boolean>;
+  /** True when `submit` would throw `JOB_QUEUE_FULL` — lets the route refuse before the upload. */
+  isFull(): boolean;
+  /** Cancels every waiting and running job (graceful shutdown); resolves when all have stopped. */
+  cancelAll(): Promise<void>;
   /** Current load, for tests and diagnostics. */
   stats(): { running: number; queued: number };
 }
@@ -186,14 +190,30 @@ export function createJobRunner({
     }
   };
 
+  const isFull = () => running >= maxConcurrentJobs && queue.length >= maxQueuedJobs;
+
+  const cancel = async (id: string) => {
+    const job = active.get(id);
+    if (!job) {
+      return store.get(id) !== undefined;
+    }
+
+    const queuedAt = queue.indexOf(id);
+    if (queuedAt === -1) {
+      // Running: the pipeline sees the abort, `run` cleans up and records `cancelled`.
+      job.controller.abort();
+    } else {
+      queue.splice(queuedAt, 1);
+      void cancelQueued(id, job);
+    }
+    await job.finished;
+    return true;
+  };
+
   return {
     submit(input) {
-      if (running >= maxConcurrentJobs && queue.length >= maxQueuedJobs) {
-        throw new HttpError(
-          503,
-          'JOB_QUEUE_FULL',
-          'The server is busy processing other files. Please try again in a few minutes.',
-        );
+      if (isFull()) {
+        throw queueFullError();
       }
 
       const { id } = store.create({
@@ -217,28 +237,28 @@ export function createJobRunner({
       return id;
     },
 
-    async cancel(id) {
-      const job = active.get(id);
-      if (!job) {
-        return store.get(id) !== undefined;
-      }
+    cancel,
 
-      const queuedAt = queue.indexOf(id);
-      if (queuedAt === -1) {
-        // Running: the pipeline sees the abort, `run` cleans up and records `cancelled`.
-        job.controller.abort();
-      } else {
-        queue.splice(queuedAt, 1);
-        void cancelQueued(id, job);
-      }
-      await job.finished;
-      return true;
+    isFull,
+
+    async cancelAll() {
+      // Waiting jobs first, so none of them takes a slot freed by a cancelled running job.
+      const ids = [...queue, ...active.keys()];
+      await Promise.all(ids.map(cancel));
     },
 
     stats() {
       return { running, queued: queue.length };
     },
   };
+}
+
+export function queueFullError(): HttpError {
+  return new HttpError(
+    503,
+    'JOB_QUEUE_FULL',
+    'The server is busy processing other files. Please try again in a few minutes.',
+  );
 }
 
 function statsFields({ response, stats }: JobOutput) {
