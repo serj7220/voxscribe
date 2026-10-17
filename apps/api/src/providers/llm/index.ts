@@ -15,6 +15,6 @@ export function createLlmProvider(env: Env): LlmProvider {
         timeoutMs: env.LLM_TIMEOUT_MS,
       });
     case 'fake':
-      return createFakeLlmProvider();
+      return createFakeLlmProvider({ delayMs: env.FAKE_DELAY_MS });
   }
 }

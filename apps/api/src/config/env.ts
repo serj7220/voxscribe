@@ -31,6 +31,8 @@ export const EnvSchema = z
       .string()
       .optional()
       .transform((value) => (value === '' ? undefined : value)),
+    // Simulated latency of every fake provider call, so job stages are visible in a local run.
+    FAKE_DELAY_MS: z.coerce.number().int().nonnegative().default(0),
     MAX_CONCURRENT_JOBS: positiveInt.default(2),
     MAX_QUEUED_JOBS: z.coerce.number().int().nonnegative().default(10),
     // How long a finished job (and its result) stays readable.

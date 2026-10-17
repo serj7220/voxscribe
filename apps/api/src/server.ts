@@ -1,6 +1,7 @@
 import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
 import { loadEnv } from './config/env';
+import { createJobs } from './jobs';
 import { createLogger } from './lib/logger';
 import { createMediaTools } from './media/ffmpeg';
 import { createLlmProvider } from './providers/llm';
@@ -12,17 +13,46 @@ const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === 'development' });
 const transcriptionProvider = createTranscriptionProvider(env);
 const llmProvider = createLlmProvider(env);
-const mediaTools = createMediaTools({ ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH });
+const llm = {
+  maxOutputTokens: env.LLM_MAX_OUTPUT_TOKENS,
+  chunkChars: env.TRANSLATION_CHUNK_CHARS,
+  concurrency: env.TRANSLATION_CONCURRENCY,
+};
+
+// Checked before the app is built: without ffmpeg the jobs get no media tools and accept only
+// small audio. Not fatal — the browser extracts audio itself, the server copy is a fallback.
+const tools = createMediaTools({ ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH });
+const versions = await tools.getVersions();
+const mediaTools = versions.ffmpeg && versions.ffprobe ? tools : undefined;
+if (mediaTools) {
+  logger.info({ ffmpeg: versions.ffmpeg, ffprobe: versions.ffprobe }, 'ffmpeg found');
+} else {
+  logger.warn(
+    { ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH, ...versions },
+    'ffmpeg/ffprobe not found — server-side audio extraction is disabled',
+  );
+}
+
+const jobs = createJobs({
+  mediaTools,
+  transcriptionProvider,
+  llmProvider,
+  llm,
+  maxConcurrentJobs: env.MAX_CONCURRENT_JOBS,
+  maxQueuedJobs: env.MAX_QUEUED_JOBS,
+  ttlMs: env.JOB_TTL_MS,
+  validate: env.NODE_ENV !== 'production',
+  logger,
+});
+
 const app = createApp({
   logger,
   version: packageJson.version,
   transcriptionProvider,
   llmProvider,
-  llm: {
-    maxOutputTokens: env.LLM_MAX_OUTPUT_TOKENS,
-    chunkChars: env.TRANSLATION_CHUNK_CHARS,
-    concurrency: env.TRANSLATION_CONCURRENCY,
-  },
+  llm,
+  jobs,
+  tempDir: env.TEMP_DIR,
 });
 
 const server = app.listen(env.PORT, (error) => {
@@ -39,28 +69,21 @@ const server = app.listen(env.PORT, (error) => {
   );
 });
 
-// Not fatal: the browser extracts audio itself, the server copy is only a fallback.
-void mediaTools.getVersions().then((versions) => {
-  if (versions.ffmpeg && versions.ffprobe) {
-    logger.info({ ffmpeg: versions.ffmpeg, ffprobe: versions.ffprobe }, 'ffmpeg found');
-  } else {
-    logger.warn(
-      { ffmpegPath: env.FFMPEG_PATH, ffprobePath: env.FFPROBE_PATH, ...versions },
-      'ffmpeg/ffprobe not found — server-side audio extraction is disabled',
-    );
-  }
-});
-
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'Shutting down');
 
-  // Stop accepting new connections and let in-flight requests finish.
+  // Stop accepting new connections and let in-flight requests finish. Jobs are in memory and
+  // would be lost anyway: cancel them, so their temp files are removed and their event streams
+  // end (an open SSE stream would otherwise keep `close` waiting until the forced exit).
   server.close((error) => {
     if (error) {
       logger.error({ err: error }, 'Error during shutdown');
       process.exit(1);
     }
     process.exit(0);
+  });
+  void jobs.runner.cancelAll().then(() => {
+    jobs.store.dispose();
   });
 
   // Don't hang forever on slow requests; unref() so the timer itself doesn't keep the process alive.
