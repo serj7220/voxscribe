@@ -5,6 +5,7 @@ import {
   TranscribeResponseSchema,
 } from '@voxscribe/shared';
 
+import { prepareUpload } from '../features/media/prepare-upload';
 import { apiFetch } from './client';
 
 export type TranscribeRequest = TranscribeOptions & { file: File };
@@ -27,7 +28,28 @@ export function transcribe({
   return apiFetch('/transcribe', TranscribeResponseSchema, { method: 'POST', body });
 }
 
-/** A mutation, not a query: each call uploads a file and costs money, so it never runs on its own. */
-export function useTranscribeMutation() {
-  return useMutation({ mutationFn: transcribe });
+export interface TranscribeMutationOptions {
+  /** Browser extraction progress (0…1); `undefined` once it is over (or wasn't needed). */
+  onExtractProgress?: (ratio: number | undefined) => void;
+}
+
+/**
+ * A mutation, not a query: each call uploads a file and costs money, so it never runs on its own.
+ * Video (or large audio) is converted to a small mp3 in the browser first — see `prepareUpload`.
+ * (Phase 6 replaces the synchronous `/transcribe` call with a job and live progress.)
+ */
+export function useTranscribeMutation({ onExtractProgress }: TranscribeMutationOptions = {}) {
+  return useMutation({
+    mutationFn: async (request: TranscribeRequest) => {
+      try {
+        const { file } = await prepareUpload(request.file, {
+          ...(onExtractProgress && { onExtractProgress }),
+        });
+        onExtractProgress?.(undefined);
+        return await transcribe({ ...request, file });
+      } finally {
+        onExtractProgress?.(undefined);
+      }
+    },
+  });
 }

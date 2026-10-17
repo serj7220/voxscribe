@@ -48,27 +48,30 @@ export async function apiFetch<TSchema extends z.ZodType>(
 
   // A body that isn't JSON (e.g. a proxy error page) is treated as missing.
   const body: unknown = await response.json().catch(() => undefined);
+  return parseApiResponse(response.status, body, schema);
+}
 
-  if (!response.ok) {
+/**
+ * Turns a finished response into data or an `ApiRequestError` — shared by `apiFetch` and the
+ * XHR upload, so both report errors the same way.
+ */
+export function parseApiResponse<TSchema extends z.ZodType>(
+  status: number,
+  body: unknown,
+  schema: TSchema,
+): z.output<TSchema> {
+  if (status < 200 || status >= 300) {
     const apiError = ApiErrorSchema.safeParse(body);
     if (apiError.success) {
       const { code, message, requestId } = apiError.data.error;
-      throw new ApiRequestError(response.status, code, message, requestId);
+      throw new ApiRequestError(status, code, message, requestId);
     }
-    throw new ApiRequestError(
-      response.status,
-      'HTTP_ERROR',
-      `Request failed with status ${response.status}`,
-    );
+    throw new ApiRequestError(status, 'HTTP_ERROR', `Request failed with status ${status}`);
   }
 
   const result = schema.safeParse(body);
   if (!result.success) {
-    throw new ApiRequestError(
-      response.status,
-      'INVALID_RESPONSE',
-      'Unexpected response from the API',
-    );
+    throw new ApiRequestError(status, 'INVALID_RESPONSE', 'Unexpected response from the API');
   }
   return result.data;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canTranscribeAsIs,
   EXTRACT_AUDIO_BITRATE_KBPS,
   isAcceptedAudioFile,
   isAcceptedMediaFile,
@@ -70,6 +71,22 @@ describe('isAcceptedMediaFile', () => {
 
   it('rejects anything else', () => {
     expect(isAcceptedMediaFile({ name: 'notes.txt', type: 'text/plain' })).toBe(false);
+  });
+});
+
+describe('canTranscribeAsIs', () => {
+  const mp3 = { name: 'talk.mp3', type: 'audio/mpeg', size: 1000 };
+
+  it('accepts small audio', () => {
+    expect(canTranscribeAsIs(mp3)).toBe(true);
+  });
+
+  it.each([
+    ['audio over the transcription limit', { ...mp3, size: MAX_TRANSCRIPTION_BYTES + 1 }],
+    ['a video', { name: 'talk.mp4', type: 'video/mp4', size: 1000 }],
+    ['a WebM reported as video', { name: 'clip.webm', type: 'video/webm', size: 1000 }],
+  ])('rejects %s', (_, file) => {
+    expect(canTranscribeAsIs(file)).toBe(false);
   });
 });
 

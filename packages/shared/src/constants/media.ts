@@ -116,3 +116,16 @@ export function isAcceptedVideoFile(file: MediaFileInfo): boolean {
 export function isAcceptedMediaFile(file: MediaFileInfo): boolean {
   return isAcceptedAudioFile(file) || isAcceptedVideoFile(file);
 }
+
+/**
+ * Audio the transcription provider can take without extraction: small enough, and not a video.
+ * A `video/*` MIME type wins over an audio extension — `.webm` is both, and a WebM with a video
+ * track should not be sent upstream as is. The browser and the server decide with this one rule.
+ */
+export function canTranscribeAsIs(file: MediaFileInfo & { size: number }): boolean {
+  return (
+    file.size <= MAX_TRANSCRIPTION_BYTES &&
+    !file.type.toLowerCase().startsWith('video/') &&
+    isAcceptedAudioFile(file)
+  );
+}

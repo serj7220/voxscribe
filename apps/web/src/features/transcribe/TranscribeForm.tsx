@@ -2,7 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ACCEPTED_AUDIO_EXTENSIONS,
   ACCEPTED_AUDIO_MIME_TYPES,
-  MAX_TRANSCRIPTION_BYTES,
+  ACCEPTED_VIDEO_EXTENSIONS,
+  ACCEPTED_VIDEO_MIME_TYPES,
+  MAX_CLIENT_VIDEO_BYTES,
   type OutputMode,
 } from '@voxscribe/shared';
 import { useId } from 'react';
@@ -18,8 +20,13 @@ import { LanguageSelect } from './LanguageSelect';
 import { ModeSelector } from './ModeSelector';
 
 /** Hint for the browser's file picker; the real check is the form schema and the API. */
-const ACCEPT = [...ACCEPTED_AUDIO_EXTENSIONS, ...ACCEPTED_AUDIO_MIME_TYPES].join(',');
-const MAX_UPLOAD_MB = Math.floor(MAX_TRANSCRIPTION_BYTES / (1024 * 1024));
+const ACCEPT = [
+  ...ACCEPTED_AUDIO_EXTENSIONS,
+  ...ACCEPTED_AUDIO_MIME_TYPES,
+  ...ACCEPTED_VIDEO_EXTENSIONS,
+  ...ACCEPTED_VIDEO_MIME_TYPES,
+].join(',');
+const MAX_FILE_MB = Math.floor(MAX_CLIENT_VIDEO_BYTES / (1024 * 1024));
 
 const submitLabel: Record<OutputMode, string> = {
   transcript: 'Transcribe',
@@ -61,7 +68,8 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
       <fieldset disabled={isPending} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <label htmlFor={fileInputId} className="text-sm font-medium text-slate-700">
-            Audio file (MP3, WAV, M4A, WebM, OGG, FLAC — up to {MAX_UPLOAD_MB} MB)
+            Audio or video file (MP3, WAV, M4A, OGG, FLAC, MP4, MOV, WebM, MKV — up to {MAX_FILE_MB}{' '}
+            MB)
           </label>
           {/* A file input can't be controlled (its value is read-only), so only onChange is wired. */}
           <Controller

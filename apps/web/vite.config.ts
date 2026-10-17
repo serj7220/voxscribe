@@ -10,6 +10,9 @@ export default defineConfig({
     // Same origin in dev as in production: the SPA calls `/api/*`, Vite forwards it to the API.
     proxy: { '/api': 'http://localhost:3000' },
   },
+  // ffmpeg.wasm starts its worker with `new URL('./worker.js', import.meta.url)`; pre-bundling
+  // would move the module away from that file, so the dev server must serve it as is.
+  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

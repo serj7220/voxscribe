@@ -1,8 +1,11 @@
-import { MAX_MEDIA_DURATION_SEC, MAX_TRANSCRIPTION_BYTES } from '@voxscribe/shared';
+import { MAX_CLIENT_VIDEO_BYTES, MAX_MEDIA_DURATION_SEC } from '@voxscribe/shared';
 
 import { ApiRequestError, type ApiRequestErrorCode } from '../../api/client';
+import { FileTooLargeError } from '../media/prepare-upload';
 
-const MAX_UPLOAD_MB = Math.floor(MAX_TRANSCRIPTION_BYTES / (1024 * 1024));
+// The largest file the app can process (with browser extraction). Without WebAssembly the
+// server limit (100 MB) applies, but that is rare enough not to complicate the message.
+const MAX_FILE_MB = Math.floor(MAX_CLIENT_VIDEO_BYTES / (1024 * 1024));
 const MAX_DURATION_MIN = Math.floor(MAX_MEDIA_DURATION_SEC / 60);
 
 /**
@@ -12,10 +15,10 @@ const MAX_DURATION_MIN = Math.floor(MAX_MEDIA_DURATION_SEC / 60);
 const messages: Record<ApiRequestErrorCode, string> = {
   BAD_REQUEST: 'The upload could not be read. Please try again.',
   VALIDATION_ERROR: 'Some of the options are invalid. Check the form and try again.',
-  FILE_REQUIRED: 'Please choose an audio file first.',
-  FILE_TOO_LARGE: `The file is too large. The limit is ${MAX_UPLOAD_MB} MB.`,
+  FILE_REQUIRED: 'Please choose an audio or video file first.',
+  FILE_TOO_LARGE: `The file is too large. The limit is ${MAX_FILE_MB} MB.`,
   UNSUPPORTED_MEDIA_TYPE:
-    'This file type is not supported. Choose an MP3, WAV, M4A, WebM, OGG or FLAC file.',
+    'This file type is not supported. Choose an audio file (MP3, WAV, M4A, WebM, OGG, FLAC) or a video (MP4, MOV, WebM, MKV).',
   MEDIA_TOO_LONG: `The recording is too long. The limit is ${MAX_DURATION_MIN} minutes.`,
   EXTRACTION_FAILED: 'Could not read the audio from this file. It may be damaged.',
   JOB_NOT_FOUND: 'This job no longer exists. Please upload the file again.',
@@ -35,5 +38,12 @@ export function getMessageForCode(code: ApiRequestErrorCode): string {
 }
 
 export function getTranscribeErrorMessage(error: unknown): string {
-  return error instanceof ApiRequestError ? messages[error.code] : messages.INTERNAL_ERROR;
+  if (error instanceof ApiRequestError) {
+    return messages[error.code];
+  }
+  // Raised in the browser before anything is uploaded.
+  if (error instanceof FileTooLargeError) {
+    return messages.FILE_TOO_LARGE;
+  }
+  return messages.INTERNAL_ERROR;
 }
