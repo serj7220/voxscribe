@@ -35,7 +35,16 @@ export function planUpload(file: File, { canExtractInBrowser }: PlanUploadOption
   return serverCanTakeIt ? { kind: 'upload-original' } : { kind: 'too-large' };
 }
 
-/** Whether this browser can run ffmpeg.wasm at all (the single-threaded core needs only these). */
+/**
+ * Whether this browser can run ffmpeg.wasm at all (the single-threaded core needs only these).
+ * In development `?extraction=server` turns it off, to try the server fallback on purpose.
+ */
 export function supportsBrowserExtraction(): boolean {
+  if (
+    import.meta.env.DEV &&
+    new URLSearchParams(window.location.search).get('extraction') === 'server'
+  ) {
+    return false;
+  }
   return typeof WebAssembly === 'object' && typeof Worker === 'function';
 }

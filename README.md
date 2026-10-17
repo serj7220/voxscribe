@@ -4,12 +4,15 @@
 
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
-> **Status: 🚧 work in progress.** Audio transcription, translation and summaries work end to end;
-> video, background jobs and sign-in are coming in the next milestones — see the [roadmap](#roadmap).
+> **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
+> jobs with live progress; sign-in and deployment are coming next — see the [roadmap](#roadmap).
+
+<!-- TODO(M3): screenshot or GIF of the progress stepper -->
 
 ## Features
 
-- Upload an audio file (mp3, wav, m4a, webm, ogg, flac; up to 25 MB) and choose what you need:
+- Upload an audio file (mp3, wav, m4a, webm, ogg, flac) or a video (mp4, mov, webm, mkv) — up to
+  500 MB and 60 minutes — and choose what you need:
 
   | Mode            | Result                                                        | AI calls                     |
   | --------------- | ------------------------------------------------------------- | ---------------------------- |
@@ -19,17 +22,23 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 
 - Languages: English, Russian, Ukrainian, Spanish, German, French, Polish. The spoken language can be
   picked explicitly (passed to the speech model for better accuracy) or detected automatically.
+- **Audio is extracted in the browser** (ffmpeg.wasm, lazy-loaded and self-hosted): a long video
+  becomes a few MB of mp3 before it is uploaded. If the browser can't do it, the server's ffmpeg does
+  ([ADR-0005](docs/adr/0005-audio-extraction-in-browser.md))
+- **Background jobs with live progress**: every stage — extracting, uploading, transcribing,
+  translating chunk by chunk — is streamed to the browser over Server-Sent Events, and a job can be
+  cancelled at any moment ([ADR-0004](docs/adr/0004-async-jobs-and-sse.md))
+- Recordings over 60 minutes are rejected before any paid call
 - Long transcripts are translated in chunks, in parallel, and joined back in order
   ([ADR-0003](docs/adr/0003-llm-step-chunking-and-prompts.md))
-- One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API
+- One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API;
+  every job event is validated with the shared schema on both sides
 - Friendly error messages for unsupported or too large files, invalid options, provider failures
   and timeouts
 - Fake providers: the app runs locally without API keys and without network
 
 ## Planned features
 
-- Upload video; audio is extracted in the browser (ffmpeg.wasm) with a server-side fallback
-- Long files processed as background jobs with live progress (Server-Sent Events)
 - Sign-in via SSO (OpenID Connect) and budget protection for paid AI calls
 - Structured audit log of usage and an admin view
 
@@ -46,6 +55,8 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 | Quality   | ESLint (typescript-eslint, type-aware), Prettier, husky + lint-staged, commitlint       |
 | CI        | GitHub Actions                                                                          |
 | Hosting\* | Docker on a Hetzner server behind Caddy, DNS via Cloudflare                             |
+| Media     | ffmpeg.wasm (single-threaded core) in the browser, ffmpeg on the server                 |
+| Progress  | Server-Sent Events, in-memory job queue                                                 |
 | AI        | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API for translation and summaries |
 
 \* Planned, not implemented yet.
@@ -81,6 +92,17 @@ proxies `/api` to the API on port 3000. Architecture decisions are recorded in [
   corepack enable
   ```
 
+- **ffmpeg** (optional, for the server-side fallback and its integration test). Without it the API
+  still starts and handles audio up to 25 MB; videos are then processed only in the browser.
+
+  ```sh
+  winget install --id Gyan.FFmpeg      # Windows — then open a new terminal
+  sudo apt-get install -y ffmpeg       # Debian/Ubuntu
+  brew install ffmpeg                  # macOS
+  ```
+
+  `ffmpeg -version` and `ffprobe -version` must work, or set `FFMPEG_PATH` / `FFPROBE_PATH`.
+
 Works on Windows (PowerShell), macOS and Linux — all scripts are cross-platform.
 
 ### Install and run
@@ -94,13 +116,15 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open http://localhost:5173, pick an audio file, a mode and the languages, and submit. The API
-itself runs on http://localhost:3000 (`GET /api/health`, `POST /api/transcribe`).
+Open http://localhost:5173, pick an audio or video file, a mode and the languages, and submit. The
+API itself runs on http://localhost:3000.
 
 Out of the box `.env` uses **fake** providers for both steps: no API keys, no network, no cost.
 The fake transcript describes the uploaded file and the language it was asked for; the fake
 translation or summary is `[fake] ` followed by the prompt that would have been sent to Claude.
-Automated tests and CI use the same fakes.
+Automated tests and CI use the same fakes. Set `FAKE_DELAY_MS=2000` to slow the fakes down and watch
+the stages go by; open http://localhost:5173/?extraction=server (development only) to skip browser
+extraction and try the server fallback.
 
 ### Real AI providers
 
@@ -122,17 +146,36 @@ If a real provider is selected without its key, the API refuses to start and nam
 variable. Why providers sit behind an interface:
 [ADR-0002](docs/adr/0002-ai-providers-behind-interfaces.md).
 
-### API example
+### API
 
-`POST /api/transcribe` takes multipart form data: `file`, plus the optional text fields `sourceLang`
-(a language code or `auto`, default `auto`), `mode` (`transcript` | `translation` | `summary`,
-default `transcript`) and `targetLang` (required for `translation` and `summary`).
+| Method & path              | Does                                                        | Success             |
+| -------------------------- | ----------------------------------------------------------- | ------------------- |
+| `GET /api/health`          | Liveness and version                                        | `200`               |
+| `POST /api/jobs`           | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`     |
+| `GET /api/jobs/:id`        | Current state of the job (`JobSnapshot`)                    | `200`               |
+| `GET /api/jobs/:id/events` | Live events: `snapshot` first, then stages, then the result | `text/event-stream` |
+| `DELETE /api/jobs/:id`     | Cancel the job (a finished job stays as it is)              | `204`               |
+
+`POST /api/jobs` takes multipart form data: `file`, plus the optional text fields `sourceLang` (a
+language code or `auto`, default `auto`), `mode` (`transcript` | `translation` | `summary`, default
+`transcript`) and `targetLang` (required for `translation` and `summary`). Video and audio over
+25 MB are converted by the server's ffmpeg; the web app converts them in the browser first.
 
 ```sh
-curl -F "file=@talk.mp3" -F "mode=summary" -F "targetLang=ru" http://localhost:5173/api/transcribe
+curl -F "file=@talk.mp3" -F "mode=summary" -F "targetLang=ru" http://localhost:5173/api/jobs
+# → {"jobId":"…"}
+curl -N http://localhost:5173/api/jobs/<jobId>/events
+# data: {"type":"snapshot","job":{…}}
+# data: {"type":"stage","stage":"transcribing"}
+# data: {"type":"stage","stage":"summarizing"}
+# data: {"type":"completed","result":{…}}
 ```
 
-Invalid options return `400 VALIDATION_ERROR` with a `details` list of `{ field, message }`.
+Errors use one shape, `{ error: { code, message, requestId } }`. Problems with the request (invalid
+options, unsupported type, too large, server busy) are answered before a job is created
+(`VALIDATION_ERROR` comes with a `details` list of `{ field, message }`). Problems found during
+processing (`MEDIA_TOO_LONG`, `EXTRACTION_FAILED`, provider errors) end the job with a `failed`
+event carrying the same error object.
 
 ### Environment variables
 
@@ -146,7 +189,7 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `TRANSCRIPTION_PROVIDER`  | `openai`\*\*        | `openai` or `fake`                                                       |
 | `OPENAI_API_KEY`          | —                   | Required when `TRANSCRIPTION_PROVIDER=openai`                            |
 | `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-transcribe` | OpenAI speech-to-text model                                              |
-| `TRANSCRIBE_TIMEOUT_MS`   | `120000`            | Timeout of one transcription call; the client gets 504 after it          |
+| `TRANSCRIBE_TIMEOUT_MS`   | `120000`            | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT` |
 | `LLM_PROVIDER`            | `anthropic`\*\*     | `anthropic` or `fake`                                                    |
 | `ANTHROPIC_API_KEY`       | —                   | Required when `LLM_PROVIDER=anthropic`                                   |
 | `ANTHROPIC_MODEL`         | `claude-sonnet-5`   | Claude model for translation and summaries                               |
@@ -154,6 +197,13 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `LLM_MAX_OUTPUT_TOKENS`   | `8000`              | Output cap per LLM call; hitting it is an error, not a truncated result  |
 | `TRANSLATION_CHUNK_CHARS` | `12000`             | Max characters of transcript per translation call                        |
 | `TRANSLATION_CONCURRENCY` | `3`                 | Translation calls running in parallel (1–10)                             |
+| `FFMPEG_PATH`             | `ffmpeg`            | ffmpeg binary (a name on PATH or a full path)                            |
+| `FFPROBE_PATH`            | `ffprobe`           | ffprobe binary                                                           |
+| `TEMP_DIR`                | OS temp dir         | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)          |
+| `MAX_CONCURRENT_JOBS`     | `2`                 | Jobs processed at the same time                                          |
+| `MAX_QUEUED_JOBS`         | `10`                | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue) |
+| `JOB_TTL_MS`              | `1800000`           | How long a finished job and its result stay readable                     |
+| `FAKE_DELAY_MS`           | `0`                 | Simulated latency of every fake provider call                            |
 
 \*\* `.env.example` sets `fake` for local runs. The code defaults are the real providers, so a
 production server with a missing setting fails at startup instead of silently returning fake output.
