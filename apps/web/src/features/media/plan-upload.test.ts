@@ -3,9 +3,9 @@ import {
   MAX_SERVER_UPLOAD_BYTES,
   MAX_TRANSCRIPTION_BYTES,
 } from '@voxscribe/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { planUpload, type UploadPlan } from './plan-upload';
+import { planUpload, supportsBrowserExtraction, type UploadPlan } from './plan-upload';
 
 /** A File that reports `size` without allocating it. */
 function fakeFile(name: string, type: string, size: number): File {
@@ -62,5 +62,24 @@ describe('planUpload', () => {
     ],
   ])('%s', (_, file, canExtractInBrowser, plan) => {
     expect(planUpload(file, { canExtractInBrowser })).toEqual(plan);
+  });
+});
+
+describe('supportsBrowserExtraction', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('is true with WebAssembly and Workers', () => {
+    vi.stubGlobal('Worker', vi.fn());
+
+    expect(supportsBrowserExtraction()).toBe(true);
+  });
+
+  it('is switched off by ?extraction=server in development', () => {
+    vi.stubGlobal('Worker', vi.fn());
+    window.history.replaceState(null, '', '/?extraction=server');
+
+    expect(supportsBrowserExtraction()).toBe(false);
   });
 });
