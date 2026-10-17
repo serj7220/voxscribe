@@ -194,3 +194,15 @@ _(Claude Code: add ideas here instead of implementing them.)_
   deadline and ffmpeg resource limits (`-threads`, container CPU/memory caps) in M5/M8.
 - The "ffmpeg integration test skipped" warning is visible only with `--reporter=verbose` (Vitest hides
   console output of skipped files); in CI the test fails instead of skipping, so nothing is lost there.
+- Phase 4: check `runner.stats()` **before** multer reads the body, so a full queue doesn't first accept
+  100 MB just to answer 503 (`submit` stays the authoritative check). Save the upload under a fixed name
+  (e.g. `upload`), never the original one — ffmpeg's stderr (logged) contains the input path.
+- Phase 4: graceful shutdown must cancel running jobs (temp dirs) and end open SSE streams, otherwise
+  `server.close()` waits for them until the 10 s forced exit.
+- M4 (budget): on the direct path (audio ≤ 25 MB) the duration comes from the container's metadata, which
+  the client controls — a crafted file can understate its length. Only our own ffmpeg output (`-t` cap)
+  is trustworthy. Options: always re-mux/re-encode on the server, or rely on per-user budgets.
+- The direct path still sends the original file name to OpenAI (as in M1); a neutral `audio.<ext>` would
+  leak less.
+- Per-job `EventEmitter` keeps Node's default of 10 listeners — more than 10 SSE clients on one job log a
+  leak warning. Fine with owner-only access (M4).

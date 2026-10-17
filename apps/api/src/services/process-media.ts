@@ -1,4 +1,9 @@
-import type { TranscribeOptions, TranscribeResponse } from '@voxscribe/shared';
+import type {
+  JobProgress,
+  RunningJobStage,
+  TranscribeOptions,
+  TranscribeResponse,
+} from '@voxscribe/shared';
 
 import type { LlmProvider } from '../providers/llm';
 import type { TranscriptionProvider } from '../providers/transcription';
@@ -11,6 +16,10 @@ export interface ProcessMediaInput {
   options: TranscribeOptions;
   /** Cancels the transcription and every in-flight LLM call. */
   signal?: AbortSignal;
+  /** Called when a stage starts: `transcribing`, then `translating` or `summarizing`. */
+  onStage?: (stage: RunningJobStage) => void;
+  /** Steps inside the current stage — translated chunks (see `translateText`). */
+  onProgress?: (progress: JobProgress) => void;
 }
 
 export interface ProcessMediaDeps {
@@ -31,13 +40,14 @@ export interface ProcessMediaResult {
  * to HTTP is the route's job.
  */
 export async function processMedia(
-  { file, options, signal }: ProcessMediaInput,
+  { file, options, signal, onStage, onProgress }: ProcessMediaInput,
   { transcriptionProvider, llmProvider, llm }: ProcessMediaDeps,
 ): Promise<ProcessMediaResult> {
   const startedAt = performance.now();
   const elapsedMs = () => Math.round(performance.now() - startedAt);
   const { sourceLang } = options;
 
+  onStage?.('transcribing');
   const { text: transcript } = await transcriptionProvider.transcribe({
     ...file,
     // `auto` means "let the model detect it" — the provider gets no language at all.
@@ -64,10 +74,21 @@ export async function processMedia(
     throw new Error(`targetLang is required for mode "${mode}"`);
   }
 
+  onStage?.(mode === 'translation' ? 'translating' : 'summarizing');
   const step: LlmStepResult =
     mode === 'translation'
       ? await translateText(
-          { text: transcript, sourceLang, targetLang, ...(signal && { signal }) },
+          {
+            text: transcript,
+            sourceLang,
+            targetLang,
+            ...(signal && { signal }),
+            ...(onProgress && {
+              onProgress: (done: number, total: number) => {
+                onProgress({ done, total });
+              },
+            }),
+          },
           { llmProvider, ...llm },
         )
       : await summarizeText(

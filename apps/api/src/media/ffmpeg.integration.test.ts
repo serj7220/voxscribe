@@ -77,6 +77,14 @@ describe.skipIf(!available && !required)('ffmpeg (real binaries)', () => {
     });
   });
 
+  it('stops the extracted audio at maxDurationSec', async () => {
+    const audio = path.join(dir, 'capped.mp3');
+
+    await tools.extractAudio(video, audio, { maxDurationSec: 1 });
+
+    expect(await tools.probeDuration(audio)).toBeCloseTo(1, 0);
+  });
+
   it('fails on a file that is not media', async () => {
     const text = path.join(dir, 'notes.mp4');
     await writeFile(text, 'not a video');

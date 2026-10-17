@@ -4,6 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { HttpError } from '../lib/http-error';
+import { MediaProcessingError } from '../media/ffmpeg';
 import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
 import { errorHandler } from './error-handler';
 import { requestId } from './request-id';
@@ -22,6 +23,9 @@ const app = express()
     throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid.', {
       details: [{ field: 'mode', message: 'Unknown mode.' }],
     });
+  })
+  .get('/extraction', () => {
+    throw new MediaProcessingError('ffmpeg exited with code 1', '/tmp/voxscribe/job/upload: …');
   })
   .get('/upstream', () => {
     throw new UpstreamError('openai', 'OpenAI request failed: status 401');
@@ -67,6 +71,13 @@ describe('errorHandler', () => {
       code: 'VALIDATION_ERROR',
       details: [{ field: 'mode', message: 'Unknown mode.' }],
     });
+  });
+
+  it('maps an ffmpeg failure to 422 EXTRACTION_FAILED without its stderr', async () => {
+    const response = await request(app).get('/extraction').expect(422);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('EXTRACTION_FAILED');
+    expect(response.text).not.toContain('/tmp/voxscribe');
   });
 
   it.each([

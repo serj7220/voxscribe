@@ -48,8 +48,17 @@ export class MediaProcessingError extends Error {
   }
 }
 
-export interface ExtractAudioOptions {
+export interface ExtractArgsOptions {
   bitrateKbps?: number;
+  /**
+   * Stop writing after this many seconds (`-t`). Caps the work on a file whose container
+   * misstates its length or doesn't state it at all, and makes the output's duration
+   * something we decided rather than something the upload claims.
+   */
+  maxDurationSec?: number;
+}
+
+export interface ExtractAudioOptions extends ExtractArgsOptions {
   signal?: AbortSignal;
 }
 
@@ -89,7 +98,7 @@ export function buildProbeDurationArgs(inputPath: string): string[] {
 export function buildExtractAudioArgs(
   inputPath: string,
   outputPath: string,
-  bitrateKbps: number = EXTRACT_AUDIO_BITRATE_KBPS,
+  { bitrateKbps = EXTRACT_AUDIO_BITRATE_KBPS, maxDurationSec }: ExtractArgsOptions = {},
 ): string[] {
   return [
     '-hide_banner',
@@ -112,6 +121,8 @@ export function buildExtractAudioArgs(
     'libmp3lame',
     '-b:a',
     `${bitrateKbps}k`,
+    // An output option (after `-i`): limits what is written, whatever the input claims.
+    ...(maxDurationSec === undefined ? [] : ['-t', String(maxDurationSec)]),
     '-f',
     'mp3',
     '-y',
@@ -155,8 +166,8 @@ export function createMediaTools({
       return parsed.data.format?.duration;
     },
 
-    async extractAudio(inputPath, outputPath, { bitrateKbps, signal } = {}) {
-      await run(ffmpegPath, buildExtractAudioArgs(inputPath, outputPath, bitrateKbps), signal);
+    async extractAudio(inputPath, outputPath, { signal, ...argsOptions } = {}) {
+      await run(ffmpegPath, buildExtractAudioArgs(inputPath, outputPath, argsOptions), signal);
     },
 
     async getVersions() {

@@ -15,6 +15,11 @@ export interface TranslateInput {
   sourceLang: SourceLanguage;
   targetLang: LanguageCode;
   signal?: AbortSignal;
+  /**
+   * Called with `(0, total)` once the text is split, then after every translated chunk.
+   * Not called for an empty text (there are no chunks).
+   */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface TranslateDeps {
@@ -30,15 +35,19 @@ export interface TranslateDeps {
  * are translated in parallel (bounded by `concurrency`) and joined back in the original order.
  */
 export async function translateText(
-  { text, sourceLang, targetLang, signal }: TranslateInput,
+  { text, sourceLang, targetLang, signal, onProgress }: TranslateInput,
   { llmProvider, maxOutputTokens, chunkChars, concurrency }: TranslateDeps,
 ): Promise<LlmStepResult> {
   const chunks = splitIntoChunks(text, chunkChars);
+  let done = 0;
+  if (chunks.length > 0) {
+    onProgress?.(done, chunks.length);
+  }
 
   const results = await mapWithConcurrency(
     chunks,
     concurrency,
-    (chunk, index, chunkSignal) => {
+    async (chunk, index, chunkSignal) => {
       const previous = chunks[index - 1];
       const prompt = buildTranslatePrompt({
         text: chunk,
@@ -48,7 +57,14 @@ export async function translateText(
         // translation of the previous chunk isn't available yet.
         ...(previous !== undefined && { previousContext: takeTail(previous, CONTEXT_CHARS) }),
       });
-      return llmProvider.complete({ ...prompt, maxTokens: maxOutputTokens, signal: chunkSignal });
+      const result = await llmProvider.complete({
+        ...prompt,
+        maxTokens: maxOutputTokens,
+        signal: chunkSignal,
+      });
+      // Counted on completion, so the number grows by one whatever order the chunks finish in.
+      onProgress?.(++done, chunks.length);
+      return result;
     },
     signal,
   );
