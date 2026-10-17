@@ -1,11 +1,6 @@
 import path from 'node:path';
 
-import {
-  isAcceptedAudioFile,
-  MAX_MEDIA_DURATION_SEC,
-  MAX_TRANSCRIPTION_BYTES,
-  type RunningJobStage,
-} from '@voxscribe/shared';
+import { canTranscribeAsIs, MAX_MEDIA_DURATION_SEC, type RunningJobStage } from '@voxscribe/shared';
 
 import { HttpError } from '../lib/http-error';
 import { MediaProcessingError, type MediaTools } from '../media/ffmpeg';
@@ -66,7 +61,12 @@ export async function prepareAudio(
   { file, workDir, signal, onStage }: PrepareAudioInput,
   { mediaTools }: PrepareAudioDeps,
 ): Promise<PreparedAudio> {
-  const canSendAsIs = isTranscribableAsIs(file);
+  // The same rule as the browser's upload plan.
+  const canSendAsIs = canTranscribeAsIs({
+    name: file.originalName,
+    type: file.mimeType,
+    size: file.sizeBytes,
+  });
   const asIs = (durationSec: number | undefined): PreparedAudio => ({
     path: file.path,
     fileName: file.originalName,
@@ -110,18 +110,6 @@ export async function prepareAudio(
     extracted: true,
     durationSec: extractedSec,
   };
-}
-
-/**
- * Audio small enough for the provider. A `video/*` MIME type wins over an audio extension:
- * `.webm` is both, and a WebM with a video track should not be uploaded upstream as is.
- */
-function isTranscribableAsIs(file: UploadedFile): boolean {
-  return (
-    file.sizeBytes <= MAX_TRANSCRIPTION_BYTES &&
-    !file.mimeType.toLowerCase().startsWith('video/') &&
-    isAcceptedAudioFile({ name: file.originalName, type: file.mimeType })
-  );
 }
 
 function assertNotTooLong(durationSec: number | undefined): void {

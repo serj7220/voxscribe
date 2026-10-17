@@ -204,6 +204,14 @@ _(Claude Code: add ideas here instead of implementing them.)_
   is trustworthy. Options: always re-mux/re-encode on the server, or rely on per-user budgets.
 - The direct path still sends the original file name to OpenAI (as in M1); a neutral `audio.<ext>` would
   leak less.
+- Phase 5 notes: `@ffmpeg/core` (the self-hosted single-threaded core) added next to `@ffmpeg/ffmpeg`;
+  `@ffmpeg/util` is not needed (same-origin `?url` imports instead of `toBlobURL`, WORKERFS mount instead
+  of `fetchFile`). Until Phase 6 the form still posts to the old `/api/transcribe`: a video whose browser
+  extraction fails falls back to uploading the original, which that route answers with 415. The rule
+  "audio ≤ 25 MB goes as is" is now `canTranscribeAsIs` in `@voxscribe/shared` (browser and server).
+- `FILE_TOO_LARGE` says "500 MB"; without WebAssembly the real limit is 100 MB (rare, kept simple).
+- The main web bundle is ~493 kB (153 kB gzip) — check what's in it (React Query devtools in production?)
+  in M7/M8.
 - **Separate ticket right after M3 (before M4): "Summarize" button on a finished result.** One extra LLM
   call, no new transcription or translation. `POST /api/jobs/:id/summary` summarizes the transcript stored
   in the job's result (never text sent by the client — that would be a free Claude proxy). Transcript

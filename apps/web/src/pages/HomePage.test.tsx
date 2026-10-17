@@ -23,7 +23,7 @@ function renderHomePage() {
 
 /** Picks a file in the input — RTL's `fireEvent` is enough, no user-event dependency needed. */
 function chooseFile(file: File) {
-  fireEvent.change(screen.getByLabelText(/audio file/i), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText(/audio or video file/i), { target: { files: [file] } });
 }
 
 function chooseMode(name: 'Transcript' | 'Translation' | 'Summary') {
@@ -75,7 +75,8 @@ describe('HomePage', () => {
   it('rejects a file over the size limit before uploading', async () => {
     renderHomePage();
     const big = mp3();
-    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    // Over the limit with or without browser extraction (jsdom has no Worker).
+    Object.defineProperty(big, 'size', { value: 501 * 1024 * 1024 });
 
     chooseFile(big);
 
@@ -142,7 +143,7 @@ describe('HomePage', () => {
     await waitForSubmitEnabled();
     fireEvent.click(submitButton());
 
-    expect(await screen.findByText('The file is too large. The limit is 25 MB.')).toBeDefined();
+    expect(await screen.findByText('The file is too large. The limit is 500 MB.')).toBeDefined();
   });
 
   it('shows a friendly message when the server is unreachable', async () => {

@@ -1,4 +1,5 @@
 import type { OutputMode } from '@voxscribe/shared';
+import { useState } from 'react';
 
 import { useTranscribeMutation } from '../api/transcribe';
 import { getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
@@ -12,7 +13,8 @@ const pendingText: Record<OutputMode, string> = {
 };
 
 export function HomePage() {
-  const transcription = useTranscribeMutation();
+  const [extractProgress, setExtractProgress] = useState<number | undefined>();
+  const transcription = useTranscribeMutation({ onExtractProgress: setExtractProgress });
 
   return (
     <section className="mx-auto flex max-w-2xl flex-col gap-8">
@@ -43,7 +45,9 @@ export function HomePage() {
                 aria-hidden="true"
                 className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700"
               />
-              {pendingText[transcription.variables.mode]}
+              {extractProgress === undefined
+                ? pendingText[transcription.variables.mode]
+                : `Extracting audio in your browser… ${Math.round(extractProgress * 100)}%`}
             </p>
           )}
           {transcription.isError && (

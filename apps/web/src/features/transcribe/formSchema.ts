@@ -1,28 +1,29 @@
-import {
-  isAcceptedAudioFile,
-  MAX_TRANSCRIPTION_BYTES,
-  TranscribeOptionsSchema,
-} from '@voxscribe/shared';
+import { isAcceptedMediaFile, TranscribeOptionsSchema } from '@voxscribe/shared';
 import { z } from 'zod';
 
+import { planUpload, supportsBrowserExtraction } from '../media/plan-upload';
 import { getMessageForCode } from './errorMessages';
 
 /**
  * The form = the API's options schema from `@voxscribe/shared` + the file. The language and mode
  * rules are not repeated here: the browser and the server run the very same zod checks, so
- * they can't drift apart. The file rules mirror the API's upload checks (same messages), so the
- * user gets instant feedback instead of waiting for a 25 MB upload to be rejected.
+ * they can't drift apart. The file rules mirror the API's upload checks (same messages); the size
+ * limit is whatever `planUpload` can handle — larger with browser extraction than without.
  */
 export const TranscribeFormSchema = TranscribeOptionsSchema.extend({
   file: z
     .instanceof(File, { error: getMessageForCode('FILE_REQUIRED') })
-    .refine(isAcceptedAudioFile, {
+    .refine(isAcceptedMediaFile, {
       error: getMessageForCode('UNSUPPORTED_MEDIA_TYPE'),
       abort: true,
     })
-    .refine((file) => file.size <= MAX_TRANSCRIPTION_BYTES, {
-      error: getMessageForCode('FILE_TOO_LARGE'),
-    }),
+    .refine(
+      (file) =>
+        planUpload(file, { canExtractInBrowser: supportsBrowserExtraction() }).kind !== 'too-large',
+      {
+        error: getMessageForCode('FILE_TOO_LARGE'),
+      },
+    ),
 });
 
 /** What the form holds while editing (defaults not applied yet). */
