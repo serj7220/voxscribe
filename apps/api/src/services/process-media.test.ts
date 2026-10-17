@@ -99,6 +99,54 @@ describe('processMedia', () => {
     expect(transcribe.mock.calls[0]?.[0]).not.toHaveProperty('language');
   });
 
+  it.each([
+    ['transcript', ['transcribing']],
+    ['translation', ['transcribing', 'translating']],
+    ['summary', ['transcribing', 'summarizing']],
+  ] as const)('reports the stages of %s mode', async (mode, stages) => {
+    const { transcribe, complete } = setup();
+    const onStage = vi.fn<(stage: string) => void>();
+
+    await processMedia(
+      {
+        file,
+        options:
+          mode === 'transcript'
+            ? { sourceLang: 'en', mode }
+            : { sourceLang: 'en', mode, targetLang: 'ru' },
+        onStage,
+      },
+      {
+        transcriptionProvider: { model: 'fake-stt', transcribe },
+        llmProvider: { model: 'fake-llm', complete },
+        llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
+      },
+    );
+
+    expect(onStage.mock.calls.map(([stage]) => stage)).toEqual(stages);
+  });
+
+  it('reports translation progress per chunk', async () => {
+    const { transcribe, complete } = setup();
+    const onProgress = vi.fn();
+
+    await processMedia(
+      { file, options: { sourceLang: 'en', mode: 'translation', targetLang: 'ru' }, onProgress },
+      {
+        // "Hello there." is one 12-character sentence: 6 characters per chunk split it between words.
+        transcriptionProvider: { model: 'fake-stt', transcribe },
+        llmProvider: { model: 'fake-llm', complete },
+        llm: { maxOutputTokens: 1000, chunkChars: 6, concurrency: 1 },
+      },
+    );
+
+    expect(onProgress.mock.calls).toEqual([
+      [{ done: 0, total: 2 }],
+      [{ done: 1, total: 2 }],
+      [{ done: 2, total: 2 }],
+    ]);
+  });
+
   it('passes the abort signal to transcription and the LLM', async () => {
     const { run, transcribe, complete } = setup();
     const { signal } = new AbortController();

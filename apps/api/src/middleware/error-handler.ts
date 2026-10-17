@@ -1,21 +1,13 @@
-import type { ApiError, ApiErrorCode, ValidationErrorDetail } from '@voxscribe/shared';
+import type { ApiError } from '@voxscribe/shared';
 import type { ErrorRequestHandler } from 'express';
 
-import { HttpError } from '../lib/http-error';
-import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
+import { toErrorResponse } from '../lib/error-response';
 import { getRequestId } from './request-id';
 
-interface ErrorResponse {
-  status: number;
-  code: ApiErrorCode;
-  message: string;
-  details?: ValidationErrorDetail[] | undefined;
-}
-
 /**
- * Turns every error into the ApiError shape. Client errors (`HttpError`) keep their status and
- * message; provider failures become 502/504 and anything else a generic 500. For 5xx the details
- * never reach the client — pino-http logs them from `res.err` together with the request id.
+ * Turns every error into the ApiError shape (the mapping itself is in `toErrorResponse`).
+ * For 5xx the details never reach the client — pino-http logs them from `res.err` together with
+ * the request id.
  */
 export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) => {
   // Too late to send a JSON body — let Express close the connection.
@@ -37,25 +29,3 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
   };
   res.status(status).json(body);
 };
-
-function toErrorResponse(err: unknown): ErrorResponse {
-  if (err instanceof HttpError) {
-    return { status: err.status, code: err.code, message: err.message, details: err.details };
-  }
-  // Before UpstreamError: the timeout error is its subclass.
-  if (err instanceof UpstreamTimeoutError) {
-    return {
-      status: 504,
-      code: 'UPSTREAM_TIMEOUT',
-      message: 'The AI service did not respond in time. Please try again.',
-    };
-  }
-  if (err instanceof UpstreamError) {
-    return {
-      status: 502,
-      code: 'UPSTREAM_ERROR',
-      message: 'The AI service failed to process the request. Please try again later.',
-    };
-  }
-  return { status: 500, code: 'INTERNAL_ERROR', message: 'Internal server error' };
-}

@@ -101,7 +101,15 @@ describe('argument building', () => {
   });
 
   it('uses the given bitrate', () => {
-    expect(buildExtractAudioArgs('in', 'out', 32)).toContain('32k');
+    expect(buildExtractAudioArgs('in', 'out', { bitrateKbps: 32 })).toContain('32k');
+  });
+
+  it('caps the output duration after the input', () => {
+    const args = buildExtractAudioArgs('in', 'out', { maxDurationSec: 3601 });
+
+    expect(args.slice(args.indexOf('-t'), args.indexOf('-t') + 2)).toEqual(['-t', '3601']);
+    expect(args.indexOf('-t')).toBeGreaterThan(args.indexOf('-i'));
+    expect(args.indexOf('-t')).toBeLessThan(args.indexOf('file:out'));
   });
 });
 

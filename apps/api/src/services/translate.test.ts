@@ -129,12 +129,34 @@ describe('translateText', () => {
     }
   });
 
-  it('makes no call for an empty transcript', async () => {
-    const { provider, complete } = createSpyProvider();
+  it('reports progress from 0 to the number of chunks, even when they finish out of order', async () => {
+    const { provider } = createSpyProvider({
+      delayMs: (call) => (SENTENCES.length - SENTENCES.indexOf(transcriptOf(call))) * 10,
+    });
+    const onProgress = vi.fn();
 
-    const result = await translateText({ ...input, text: '' }, { llmProvider: provider, ...deps });
+    await translateText({ ...input, onProgress }, { llmProvider: provider, ...deps });
+
+    expect(onProgress.mock.calls).toEqual([
+      [0, 4],
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ]);
+  });
+
+  it('makes no call and reports no progress for an empty transcript', async () => {
+    const { provider, complete } = createSpyProvider();
+    const onProgress = vi.fn();
+
+    const result = await translateText(
+      { ...input, text: '', onProgress },
+      { llmProvider: provider, ...deps },
+    );
 
     expect(complete).not.toHaveBeenCalled();
+    expect(onProgress).not.toHaveBeenCalled();
     expect(result).toMatchObject({ text: '', llmCalls: 0 });
   });
 });
