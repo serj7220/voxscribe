@@ -258,6 +258,11 @@ _(Claude Code: add ideas here instead of implementing them.)_
   a rerun of the same file had none — non-deterministic model output, not the seams. If it shows
   up again: log per-segment text lengths (never the text) to locate the seams, try `temperature: 0`,
   and compare with the `prompt` context off.
+- M4: make the 60-minute limit configurable (`MAX_MEDIA_DURATION_SEC` in `.env`, next to the budget
+  limits). A server-only setting isn't enough — the browser caps its extraction and names the limit —
+  so the server should publish it (`GET /api/config`, shared schema) and the web read it. Also let the
+  server split an mp3 with a known duration directly even above 25 MB (over ~69 min at 48 kbps it is
+  re-extracted first today).
 - Real run: names and domain terms are sometimes misheard by the speech model, and the translation
   carries the error over (a wrong word stays wrong in Russian). Idea for M7: an optional
   "names and terms" field — passed to OpenAI as part of `prompt` (it is meant for vocabulary) and
