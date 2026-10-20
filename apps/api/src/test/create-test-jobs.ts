@@ -8,6 +8,7 @@ import { createFakeTranscriptionProvider } from '../providers/transcription/fake
 export function createTestJobs(options: Partial<JobsOptions> = {}): Jobs {
   return createJobs({
     mediaTools: undefined,
+    maxSegmentSec: 600,
     transcriptionProvider: createFakeTranscriptionProvider(),
     llmProvider: createFakeLlmProvider(),
     llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },

@@ -26,6 +26,11 @@ export const API_ERROR_CODES = [
   'JOB_QUEUE_FULL',
   /** The job was cancelled by the user. Not an HTTP response: the `error` of a cancelled job. */
   'JOB_CANCELLED',
+  /**
+   * The transcription provider refused this recording (its own 4xx, e.g. a length or format it
+   * doesn't accept) — retrying the same file won't help (HTTP 422).
+   */
+  'MEDIA_REJECTED',
   /** The AI provider returned an error or could not be reached. */
   'UPSTREAM_ERROR',
   /** The AI provider did not answer in time. */

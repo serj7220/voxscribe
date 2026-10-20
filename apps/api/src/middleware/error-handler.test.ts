@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { HttpError } from '../lib/http-error';
 import { MediaProcessingError } from '../media/ffmpeg';
-import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
+import { UpstreamError, UpstreamRejectedError, UpstreamTimeoutError } from '../providers/errors';
 import { errorHandler } from './error-handler';
 import { requestId } from './request-id';
 
@@ -32,6 +32,9 @@ const app = express()
   })
   .get('/upstream-timeout', () => {
     throw new UpstreamTimeoutError('openai', 'OpenAI request timed out');
+  })
+  .get('/upstream-rejected', () => {
+    throw new UpstreamRejectedError('openai', 'OpenAI request failed: status 400');
   })
   .use(errorHandler);
 
@@ -83,6 +86,7 @@ describe('errorHandler', () => {
   it.each([
     ['/upstream', 502, 'UPSTREAM_ERROR'],
     ['/upstream-timeout', 504, 'UPSTREAM_TIMEOUT'],
+    ['/upstream-rejected', 422, 'MEDIA_REJECTED'],
   ])('maps %s to %i %s with a generic message', async (path, status, code) => {
     const response = await request(app).get(path).expect(status);
 

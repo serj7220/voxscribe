@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
+import { mkdir, readdir } from 'node:fs/promises';
+import path from 'node:path';
 
 import {
   EXTRACT_AUDIO_BITRATE_KBPS,
@@ -62,6 +64,12 @@ export interface ExtractAudioOptions extends ExtractArgsOptions {
   signal?: AbortSignal;
 }
 
+export interface SplitAudioOptions {
+  /** Length of every segment but the last. */
+  segmentSec: number;
+  signal?: AbortSignal;
+}
+
 export interface MediaTools {
   /**
    * Duration of the media in seconds, or `undefined` if the container doesn't store it
@@ -70,6 +78,11 @@ export interface MediaTools {
   probeDuration(inputPath: string, signal?: AbortSignal): Promise<number | undefined>;
   /** Writes the audio track as mono 16 kHz mp3 (the settings shared with the browser). */
   extractAudio(inputPath: string, outputPath: string, options?: ExtractAudioOptions): Promise<void>;
+  /**
+   * Cuts an mp3 into `segment-000.mp3`, `segment-001.mp3`, … in `outputDir` (created if needed)
+   * without re-encoding. Resolves with the segment paths in order.
+   */
+  splitAudio(inputPath: string, outputDir: string, options: SplitAudioOptions): Promise<string[]>;
   /** First line of `-version` for both binaries; `undefined` for a binary that can't be run. */
   getVersions(): Promise<{ ffmpeg: string | undefined; ffprobe: string | undefined }>;
 }
@@ -130,6 +143,48 @@ export function buildExtractAudioArgs(
   ];
 }
 
+const SEGMENT_FILE_PATTERN = /^segment-\d{3}\.mp3$/;
+
+export function buildSplitAudioArgs(
+  inputPath: string,
+  outputDir: string,
+  segmentSec: number,
+): string[] {
+  // The segment muxer expands `%03d` in the output name; a literal `%` in the dir is escaped.
+  const outputPattern = path.join(outputDir.replaceAll('%', '%%'), 'segment-%03d.mp3');
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-nostats',
+    '-v',
+    'error',
+    // Stream copy only works for mp3 in, mp3 out: anything else is refused instead of guessed.
+    '-protocol_whitelist',
+    'file',
+    '-format_whitelist',
+    'mp3',
+    '-i',
+    `file:${inputPath}`,
+    '-map',
+    '0:a:0',
+    '-map_metadata',
+    '-1',
+    // No re-encoding: every mp3 frame can start a segment, so the cuts are exact and fast.
+    '-c',
+    'copy',
+    '-f',
+    'segment',
+    '-segment_time',
+    String(segmentSec),
+    '-segment_format',
+    'mp3',
+    '-reset_timestamps',
+    '1',
+    '-y',
+    `file:${outputPattern}`,
+  ];
+}
+
 const ProbeOutputSchema = z.object({
   format: z.object({ duration: z.coerce.number().nonnegative().optional() }).optional(),
 });
@@ -137,7 +192,7 @@ const ProbeOutputSchema = z.object({
 /**
  * ffmpeg/ffprobe wrapper. Binaries are started with `spawn(bin, argsArray)`: arguments go to the
  * process as they are, no shell parses them, so a file name can't inject a command (`exec` with
- * a string would). `fluent-ffmpeg` is not used — it is archived, and the two commands we need
+ * a string would). `fluent-ffmpeg` is not used — it is archived, and the few commands we need
  * are easier to read as plain argument arrays.
  */
 export function createMediaTools({
@@ -168,6 +223,17 @@ export function createMediaTools({
 
     async extractAudio(inputPath, outputPath, { signal, ...argsOptions } = {}) {
       await run(ffmpegPath, buildExtractAudioArgs(inputPath, outputPath, argsOptions), signal);
+    },
+
+    async splitAudio(inputPath, outputDir, { segmentSec, signal }) {
+      await mkdir(outputDir, { recursive: true });
+      await run(ffmpegPath, buildSplitAudioArgs(inputPath, outputDir, segmentSec), signal);
+      // Zero-padded names sort in segment order.
+      const names = (await readdir(outputDir)).filter((name) => SEGMENT_FILE_PATTERN.test(name));
+      if (names.length === 0) {
+        throw new MediaProcessingError('ffmpeg wrote no segments');
+      }
+      return names.sort().map((name) => path.join(outputDir, name));
     },
 
     async getVersions() {

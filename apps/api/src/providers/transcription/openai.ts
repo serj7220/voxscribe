@@ -6,10 +6,21 @@ import OpenAI, {
   toFile,
 } from 'openai';
 
-import { ProviderAbortedError, UpstreamError, UpstreamTimeoutError } from '../errors';
+import {
+  ProviderAbortedError,
+  UpstreamError,
+  UpstreamRejectedError,
+  UpstreamTimeoutError,
+} from '../errors';
 import type { TranscriptionProvider } from './types';
 
 const PROVIDER = 'openai';
+
+/**
+ * Statuses that mean "this audio can't be processed" (too long, unreadable, too large) rather
+ * than a problem on our side (401/403 — the key) or a temporary one (429, 5xx).
+ */
+const REJECTED_INPUT_STATUSES = new Set([400, 413, 415, 422]);
 
 export interface OpenAiTranscriptionOptions {
   apiKey: string;
@@ -36,12 +47,18 @@ export function createOpenAiTranscriptionProvider({
 
   return {
     model,
-    async transcribe({ buffer, fileName, mimeType, language, signal }) {
+    async transcribe({ buffer, fileName, mimeType, language, prompt, signal }) {
       try {
         const file = await toFile(buffer, fileName, { type: mimeType });
         const transcription = await client.audio.transcriptions.create(
-          // ISO 639-1, same codes as `LanguageCode`. Omitted → the model detects the language.
-          { file, model, response_format: 'json', ...(language && { language }) },
+          {
+            file,
+            model,
+            response_format: 'json',
+            // ISO 639-1, same codes as `LanguageCode`. Omitted → the model detects the language.
+            ...(language && { language }),
+            ...(prompt && { prompt }),
+          },
           { signal },
         );
         return { text: transcription.text };
@@ -62,7 +79,14 @@ function toProviderError(error: unknown): unknown {
     return new UpstreamTimeoutError(PROVIDER, 'OpenAI request timed out', { cause: error });
   }
   if (error instanceof APIError) {
-    const reason = error.status === undefined ? 'connection failed' : `status ${error.status}`;
+    // `instanceof APIError` loses the status type (the generic defaults to `any`).
+    const { status } = error as { status: number | undefined };
+    if (status !== undefined && REJECTED_INPUT_STATUSES.has(status)) {
+      return new UpstreamRejectedError(PROVIDER, `OpenAI request failed: status ${status}`, {
+        cause: error,
+      });
+    }
+    const reason = status === undefined ? 'connection failed' : `status ${status}`;
     return new UpstreamError(PROVIDER, `OpenAI request failed: ${reason}`, { cause: error });
   }
   // Anything else is a bug on our side — let it surface as a 500.

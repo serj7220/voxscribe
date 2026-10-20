@@ -7,7 +7,7 @@ import type { TranscriptionProvider } from '../providers/transcription';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
 import { processMedia } from './process-media';
 
-const file = { buffer: Buffer.from('audio'), fileName: 'talk.mp3', mimeType: 'audio/mpeg' };
+const audio = [{ buffer: Buffer.from('audio'), fileName: 'talk.mp3', mimeType: 'audio/mpeg' }];
 
 function setup() {
   const fakeTranscription = createFakeTranscriptionProvider({ text: 'Hello there.' });
@@ -19,7 +19,7 @@ function setup() {
 
   const run = (options: TranscribeOptions, signal?: AbortSignal) =>
     processMedia(
-      { file, options, ...(signal && { signal }) },
+      { audio, options, ...(signal && { signal }) },
       {
         transcriptionProvider: { model: 'fake-stt', transcribe },
         llmProvider: { model: 'fake-llm', complete },
@@ -44,7 +44,7 @@ describe('processMedia', () => {
       models: { transcription: 'fake-stt' },
       processingMs: expect.any(Number) as unknown,
     });
-    expect(stats).toEqual({ llmCalls: 0 });
+    expect(stats).toEqual({ transcriptionCalls: 1, llmCalls: 0 });
   });
 
   it('translation returns the output, both models and usage', async () => {
@@ -66,7 +66,7 @@ describe('processMedia', () => {
       models: { transcription: 'fake-stt', llm: 'fake-llm' },
       usage: { llmInputTokens: expect.any(Number) as unknown, llmOutputTokens: 2 },
     });
-    expect(stats).toEqual({ promptVersion: 'translate@1', llmCalls: 1 });
+    expect(stats).toEqual({ promptVersion: 'translate@1', transcriptionCalls: 1, llmCalls: 1 });
   });
 
   it('summary uses the summary prompt', async () => {
@@ -80,7 +80,7 @@ describe('processMedia', () => {
 
     expect(complete.mock.calls[0]?.[0].system).toMatch(/summarize/i);
     expect(response).toMatchObject({ mode: 'summary', output: 'Привет.' });
-    expect(stats).toEqual({ promptVersion: 'summarize@1', llmCalls: 1 });
+    expect(stats).toEqual({ promptVersion: 'summarize@1', transcriptionCalls: 1, llmCalls: 1 });
   });
 
   it('forwards an explicit source language to transcription', async () => {
@@ -109,7 +109,7 @@ describe('processMedia', () => {
 
     await processMedia(
       {
-        file,
+        audio,
         options:
           mode === 'transcript'
             ? { sourceLang: 'en', mode }
@@ -131,7 +131,7 @@ describe('processMedia', () => {
     const onProgress = vi.fn();
 
     await processMedia(
-      { file, options: { sourceLang: 'en', mode: 'translation', targetLang: 'ru' }, onProgress },
+      { audio, options: { sourceLang: 'en', mode: 'translation', targetLang: 'ru' }, onProgress },
       {
         // "Hello there." is one 12-character sentence: 6 characters per chunk split it between words.
         transcriptionProvider: { model: 'fake-stt', transcribe },
@@ -140,6 +140,32 @@ describe('processMedia', () => {
       },
     );
 
+    expect(onProgress.mock.calls).toEqual([
+      [{ done: 0, total: 2 }],
+      [{ done: 1, total: 2 }],
+      [{ done: 2, total: 2 }],
+    ]);
+  });
+
+  it('transcribes every segment and joins the texts', async () => {
+    const { transcribe, complete } = setup();
+    const onProgress = vi.fn();
+
+    const { response, stats } = await processMedia(
+      {
+        audio: [...audio, ...audio],
+        options: { sourceLang: 'en', mode: 'transcript' },
+        onProgress,
+      },
+      {
+        transcriptionProvider: { model: 'fake-stt', transcribe },
+        llmProvider: { model: 'fake-llm', complete },
+        llm: { maxOutputTokens: 1000, chunkChars: 12_000, concurrency: 3 },
+      },
+    );
+
+    expect(response).toMatchObject({ transcript: 'Hello there. Hello there.' });
+    expect(stats).toEqual({ transcriptionCalls: 2, llmCalls: 0 });
     expect(onProgress.mock.calls).toEqual([
       [{ done: 0, total: 2 }],
       [{ done: 1, total: 2 }],

@@ -28,7 +28,9 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 - **Background jobs with live progress**: every stage — extracting, uploading, transcribing,
   translating chunk by chunk — is streamed to the browser over Server-Sent Events, and a job can be
   cancelled at any moment ([ADR-0004](docs/adr/0004-async-jobs-and-sse.md))
-- Recordings over 60 minutes are rejected before any paid call
+- Recordings over 60 minutes are rejected before any paid call; longer than 10 minutes are split
+  into segments on the server and transcribed in order, each with the end of the previous one as
+  context ([ADR-0006](docs/adr/0006-transcription-segments.md))
 - Long transcripts are translated in chunks, in parallel, and joined back in order
   ([ADR-0003](docs/adr/0003-llm-step-chunking-and-prompts.md))
 - One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API;
@@ -160,6 +162,9 @@ variable. Why providers sit behind an interface:
 language code or `auto`, default `auto`), `mode` (`transcript` | `translation` | `summary`, default
 `transcript`) and `targetLang` (required for `translation` and `summary`). Video and audio over
 25 MB are converted by the server's ffmpeg; the web app converts them in the browser first.
+Recordings longer than `TRANSCRIBE_SEGMENT_SEC` (10 minutes) are split into segments on the server
+and transcribed one after another — the stream then reports `progress` events for `transcribing`
+([ADR-0006](docs/adr/0006-transcription-segments.md)).
 
 ```sh
 curl -F "file=@talk.mp3" -F "mode=summary" -F "targetLang=ru" http://localhost:5173/api/jobs
@@ -174,8 +179,9 @@ curl -N http://localhost:5173/api/jobs/<jobId>/events
 Errors use one shape, `{ error: { code, message, requestId } }`. Problems with the request (invalid
 options, unsupported type, too large, server busy) are answered before a job is created
 (`VALIDATION_ERROR` comes with a `details` list of `{ field, message }`). Problems found during
-processing (`MEDIA_TOO_LONG`, `EXTRACTION_FAILED`, provider errors) end the job with a `failed`
-event carrying the same error object.
+processing (`MEDIA_TOO_LONG`, `EXTRACTION_FAILED`, `MEDIA_REJECTED` when the transcription
+provider refuses the audio, other provider errors) end the job with a `failed` event carrying the
+same error object.
 
 ### Environment variables
 
@@ -190,6 +196,7 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `OPENAI_API_KEY`          | —                   | Required when `TRANSCRIPTION_PROVIDER=openai`                            |
 | `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-transcribe` | OpenAI speech-to-text model                                              |
 | `TRANSCRIBE_TIMEOUT_MS`   | `120000`            | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT` |
+| `TRANSCRIBE_SEGMENT_SEC`  | `600`               | Longer audio is split into segments of at most this length (max 1380)    |
 | `LLM_PROVIDER`            | `anthropic`\*\*     | `anthropic` or `fake`                                                    |
 | `ANTHROPIC_API_KEY`       | —                   | Required when `LLM_PROVIDER=anthropic`                                   |
 | `ANTHROPIC_MODEL`         | `claude-sonnet-5`   | Claude model for translation and summaries                               |
