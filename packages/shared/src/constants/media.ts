@@ -4,9 +4,9 @@ const MB = 1024 * 1024;
  * Largest file we may send to transcription: OpenAI's endpoint rejects uploads above 25 MB.
  * Anything bigger has to go through audio extraction first (in the browser or on the server).
  *
- * Other `gpt-4o-transcribe` limits (OpenAI docs, checked 2026-10-10): no documented maximum
- * duration, but a 16,000-token context window and 2,000 max output tokens — roughly 10–15 minutes
- * of continuous speech, so a longer recording that fits into 25 MB may come back truncated.
+ * Other `gpt-4o-transcribe` limits: 2,000 max output tokens (roughly 10–15 minutes of continuous
+ * speech) and, found in the M3 real run, at most 1,400 seconds of audio per request. Longer
+ * recordings are split on the server into segments (`TRANSCRIBE_SEGMENT_SEC`, ADR-0006).
  */
 export const MAX_TRANSCRIPTION_BYTES = 25 * MB;
 
@@ -31,7 +31,7 @@ export const MAX_MEDIA_DURATION_SEC = 60 * 60;
  *
  * Speech needs neither stereo nor more than 16 kHz. At 48 kbps, 60 min × 48 kbps ≈ 21.6 MB, which
  * is under `MAX_TRANSCRIPTION_BYTES` — so any recording within `MAX_MEDIA_DURATION_SEC` fits into
- * one upstream request and **no audio chunking** is needed.
+ * one upload. (The model's duration limit still needs server-side segments, see ADR-0006.)
  */
 export const EXTRACT_AUDIO_BITRATE_KBPS = 48;
 export const EXTRACT_AUDIO_SAMPLE_RATE_HZ = 16_000;

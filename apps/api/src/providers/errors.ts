@@ -26,6 +26,14 @@ export class UpstreamTimeoutError extends UpstreamError {
 }
 
 /**
+ * The vendor refused the input itself (a 4xx about the request, e.g. audio longer than the model
+ * accepts). Unlike other upstream failures, sending the same input again won't help.
+ */
+export class UpstreamRejectedError extends UpstreamError {
+  override readonly name: string = 'UpstreamRejectedError';
+}
+
+/**
  * The call was cancelled through the input's `signal` (the client went away).
  * Not a failure of the vendor, so it is deliberately not an `UpstreamError`.
  */

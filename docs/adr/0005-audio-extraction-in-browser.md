@@ -30,6 +30,8 @@ megabytes, of which the speech track is a tiny part. Forces:
    large" message before anything is uploaded.
 3. **48 kbps mono → no audio chunking.** 60 min × 48 kbps ≈ 21.6 MB < 25 MB, so every recording within
    the limit is one transcription request. Speech needs neither stereo nor more than 16 kHz.
+   _Amended by [ADR-0006](0006-transcription-segments.md): the upload still fits, but the model accepts
+   at most 1400 s per request, so the server splits longer audio into segments._
 4. **Single-threaded ffmpeg.wasm core, self-hosted, lazy-loaded.** The multi-threaded core needs
    `SharedArrayBuffer`, which browsers allow only on cross-origin-isolated pages (COOP/COEP headers on
    the whole site — they block embedding third-party content and complicate auth redirects later).
@@ -62,7 +64,7 @@ runs), `MAX_SERVER_UPLOAD_BYTES` = 100 MB, `MAX_TRANSCRIPTION_BYTES` = 25 MB.
   (see above).
 - **Chunking the audio into ≤ 25 MB parts** — needed only above ~70 minutes at 48 kbps; not worth the
   stitching logic while the product limit is 60 minutes.
-- **`fluent-ffmpeg` on the server** — archived; the two commands we need read better as plain
+- **`fluent-ffmpeg` on the server** — archived; the few commands we need read better as plain
   argument arrays.
 
 ## Consequences

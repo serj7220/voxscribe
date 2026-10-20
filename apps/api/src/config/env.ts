@@ -15,6 +15,10 @@ export const EnvSchema = z
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_TRANSCRIBE_MODEL: z.string().min(1).default('gpt-4o-transcribe'),
     TRANSCRIBE_TIMEOUT_MS: positiveInt.default(120_000),
+    // Longest audio per transcription request; longer recordings are split (ADR-0006).
+    // `gpt-4o-transcribe` refuses more than 1400 s, and its 2,000 output tokens hold roughly
+    // 10–15 minutes of speech — so 10 minutes, with a hard cap below the model's limit.
+    TRANSCRIBE_SEGMENT_SEC: positiveInt.max(1380).default(600),
     LLM_PROVIDER: z.enum(['anthropic', 'fake']).default('anthropic'),
     ANTHROPIC_API_KEY: z.string().optional(),
     // Configurable so a cheaper model (e.g. `claude-haiku-4-5`) can be compared later.

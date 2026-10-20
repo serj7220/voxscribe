@@ -88,6 +88,19 @@ describe('buildProgressSteps', () => {
     ]);
   });
 
+  it('shows transcribed segments of a long recording as n/m', () => {
+    const job: JobSnapshot = {
+      ...base,
+      status: 'running',
+      stage: 'transcribing',
+      progress: { done: 1, total: 3 },
+    };
+
+    expect(summary(buildProgressSteps(jobPhase, videoTranslation, job))).toContain(
+      'Transcribing:active:1/3',
+    );
+  });
+
   it('adds server extraction for the fallback path and when the server extracts on its own', () => {
     const extracting: JobSnapshot = { ...base, status: 'running', stage: 'extracting' };
     const fallbackRun: RunInfo = {

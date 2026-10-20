@@ -41,6 +41,8 @@ export interface JobContext {
 /** Log-only details of a finished job — never part of the API response. */
 export interface JobStats {
   promptVersion?: string;
+  /** More than 1 when a long recording was split into segments. */
+  transcriptionCalls: number;
   llmCalls: number;
   /** True if the server extracted the audio (the fallback path). */
   extracted: boolean;

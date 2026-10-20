@@ -35,6 +35,7 @@ if (mediaTools) {
 
 const jobs = createJobs({
   mediaTools,
+  maxSegmentSec: env.TRANSCRIBE_SEGMENT_SEC,
   transcriptionProvider,
   llmProvider,
   llm,

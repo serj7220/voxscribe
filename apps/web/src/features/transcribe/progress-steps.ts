@@ -133,15 +133,21 @@ function currentStep(
       return { current: 'server-extract' };
     }
     case 'translating': {
-      return job.progress
-        ? { current: 'translating', detail: `${job.progress.done}/${job.progress.total}` }
-        : { current: 'translating' };
+      return withSteps('translating', job.progress);
     }
     case 'summarizing': {
       return { current: 'summarizing' };
     }
     default: {
-      return { current: 'transcribing' };
+      // Segments of a long recording; a single file reports no progress.
+      return withSteps('transcribing', job.progress);
     }
   }
+}
+
+function withSteps(
+  current: StepId,
+  progress: JobSnapshot['progress'],
+): { current: StepId; detail?: string } {
+  return progress ? { current, detail: `${progress.done}/${progress.total}` } : { current };
 }

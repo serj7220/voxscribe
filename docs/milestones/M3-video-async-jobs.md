@@ -166,6 +166,25 @@ src/jobs/types.ts
   48 kbps mono → no audio chunking under 60 min; size limits and why.
 - Mark M3 as done in the README roadmap.
 
+## Phase 8 — Transcription in segments (added after the first real run)
+
+Found in the Phase 7 real run: a 25 min 48 s video (9.3 MB mp3) was refused by OpenAI —
+`audio duration 1548.78 seconds is longer than 1400 seconds which is the maximum for this model` —
+and the user saw "try again later" (`UPSTREAM_ERROR`). Agreed with the developer: split on the
+server into ~10-minute segments, ADR-0006.
+
+- `TRANSCRIBE_SEGMENT_SEC` (default 600, max 1380). `prepareAudio` returns `parts`: one file, or
+  equal segments (`planSegmentSec`) written by `mediaTools.splitAudio` (ffmpeg segment muxer,
+  `-c copy`, mp3 demuxer only). Long non-mp3 audio is extracted to mp3 first.
+- `services/transcribe.ts` — `transcribeSegments`: sequential, the previous transcript's tail as
+  OpenAI's `prompt`, `{ done, total }` progress on the `transcribing` stage; the web stepper shows `n/m`.
+- OpenAI 400/413/415/422 → `UpstreamRejectedError` → `422 MEDIA_REJECTED` (new shared error code).
+- Job log line: `transcriptionCalls`.
+- Tests: split args + real-ffmpeg split, segment planning, prepare paths, sequential transcription
+  with prompt/progress, runner end-to-end with fake segments, 4xx mapping, env cap, stepper `n/m`.
+
+**Check:** `pnpm nx run-many -t lint typecheck test`; then rerun real scenario 1 (25-min video).
+
 ---
 
 ## Definition of Done
@@ -177,7 +196,7 @@ src/jobs/types.ts
 - [ ] All events are validated with shared zod schemas on both sides
 - [ ] Fake providers: whole flow without keys/network; CI green, including the ffmpeg integration test
 - [ ] No media, transcript or output text kept after a job or written to logs
-- [ ] README updated, ADR-0004 and ADR-0005 in place
+- [ ] README updated, ADR-0004, ADR-0005 and ADR-0006 in place
 
 ## Out of scope for M3
 
@@ -228,5 +247,19 @@ _(Claude Code: add ideas here instead of implementing them.)_
   target language (same cost, translation errors don't compound). `sourceLang: 'auto'` needs a
   "summarize in the language of the text" prompt variant (`summarize@2` + snapshot). After the TTL or a
   restart → `JOB_NOT_FOUND`; the UI must handle it. M4 adds the `ownerId` check.
+- Phase 8 (segments): cuts are by time, not at pauses — a word at a boundary may be garbled or
+  doubled. Options: cut at the nearest silence (`silencedetect`), or overlap + de-duplicate.
+  Segments run sequentially (for the `prompt` context): an hour means 6 requests in a row; if the
+  wait matters, run them in parallel without context, or with a small concurrency.
+- Phase 8 real run: one transcript of a 25-min meeting had two passages repeated almost verbatim;
+  a rerun of the same file had none — non-deterministic model output, not the seams. If it shows
+  up again: log per-segment text lengths (never the text) to locate the seams, try `temperature: 0`,
+  and compare with the `prompt` context off.
+- Phase 8: the direct path trusts the container's duration for the split decision; a file that
+  understates it is refused by OpenAI and now fails with `MEDIA_REJECTED` (no retry, no hang).
+- The same 4xx → `MEDIA_REJECTED` mapping doesn't exist for Anthropic yet (a 400 there means our
+  prompt is wrong — a bug, so `UPSTREAM_ERROR` is right for now).
+- `/api/health` polling is logged with all request headers at `info` — noisy in the dev log (see the
+  pino-http `customLogLevel`/`redact` follow-up for the template).
 - Per-job `EventEmitter` keeps Node's default of 10 listeners — more than 10 SSE clients on one job log a
   leak warning. Fine with owner-only access (M4).

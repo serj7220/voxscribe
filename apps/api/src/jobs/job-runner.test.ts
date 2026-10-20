@@ -1,4 +1,4 @@
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -106,6 +106,7 @@ function createRealPipeline({
   const complete = vi.fn<LlmProvider['complete']>((input) => fakeLlm.complete(input));
   const pipeline = createJobPipeline({
     mediaTools,
+    maxSegmentSec: 600,
     transcriptionProvider: { model: 'fake-stt', transcribe },
     llmProvider: { model: 'fake-llm', complete },
     // 5 characters per chunk: every sentence of the transcript is its own chunk.
@@ -144,7 +145,7 @@ function createManualPipeline() {
       models: { transcription: 'fake' },
       processingMs: 1,
     },
-    stats: { llmCalls: 0, extracted: false, durationSec: 1 },
+    stats: { transcriptionCalls: 1, llmCalls: 0, extracted: false, durationSec: 1 },
   };
   const finishRun = (index: number) => {
     const run = runs[index];
@@ -196,6 +197,7 @@ describe('createJobRunner — lifecycle with the real pipeline', () => {
     const mediaTools: MediaTools = {
       probeDuration: () => Promise.resolve(120),
       extractAudio: (_input, output) => writeFile(output, 'extracted audio'),
+      splitAudio: () => Promise.reject(new Error('2 minutes need no split')),
       getVersions: () => Promise.resolve({ ffmpeg: 'fake', ffprobe: 'fake' }),
     };
     const { pipeline, transcribe } = createRealPipeline({ mediaTools });
@@ -217,6 +219,47 @@ describe('createJobRunner — lifecycle with the real pipeline', () => {
       fileName: 'audio.mp3',
       mimeType: 'audio/mpeg',
       buffer: Buffer.from('extracted audio'),
+    });
+    expect(await exists(input.tempDir)).toBe(false);
+  });
+
+  it('splits a long recording and reports the transcribed segments', async () => {
+    // Fake ffmpeg: the upload is a 25-minute mp3, "split" writes three segment files.
+    const mediaTools: MediaTools = {
+      probeDuration: () => Promise.resolve(1500),
+      extractAudio: () => Promise.reject(new Error('an mp3 is split as is')),
+      splitAudio: async (_input, outputDir) => {
+        await mkdir(outputDir);
+        const paths = [0, 1, 2].map((index) => path.join(outputDir, `segment-00${index}.mp3`));
+        await Promise.all(paths.map((segment) => writeFile(segment, path.basename(segment))));
+        return paths;
+      },
+      getVersions: () => Promise.resolve({ ffmpeg: 'fake', ffprobe: 'fake' }),
+    };
+    const { pipeline, transcribe } = createRealPipeline({ mediaTools });
+    const runner = createRunner({ pipeline });
+    const input = await createInput();
+
+    const id = runner.submit(input);
+    const events = await collectEvents(id);
+
+    expect(events.slice(0, -1)).toEqual([
+      { type: 'stage', stage: 'transcribing' },
+      { type: 'progress', stage: 'transcribing', done: 0, total: 3 },
+      { type: 'progress', stage: 'transcribing', done: 1, total: 3 },
+      { type: 'progress', stage: 'transcribing', done: 2, total: 3 },
+      { type: 'progress', stage: 'transcribing', done: 3, total: 3 },
+    ]);
+    expect(transcribe.mock.calls.map(([call]) => call.fileName)).toEqual([
+      'segment-000.mp3',
+      'segment-001.mp3',
+      'segment-002.mp3',
+    ]);
+    expect(store.get(id)).toMatchObject({
+      result: { transcript: 'One. Two. Three. One. Two. Three. One. Two. Three.' },
+    });
+    expect(logLines.find((entry) => entry['jobId'] === id)).toMatchObject({
+      job: { transcriptionCalls: 3, durationSec: 1500 },
     });
     expect(await exists(input.tempDir)).toBe(false);
   });

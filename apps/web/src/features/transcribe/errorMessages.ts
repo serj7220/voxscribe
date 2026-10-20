@@ -24,6 +24,8 @@ const messages: Record<ApiRequestErrorCode, string> = {
   JOB_NOT_FOUND: 'This job no longer exists. Please upload the file again.',
   JOB_QUEUE_FULL: 'The server is busy right now. Please try again in a few minutes.',
   JOB_CANCELLED: 'The job was cancelled.',
+  MEDIA_REJECTED:
+    'The transcription service could not process this recording. Try another file or format.',
   UPSTREAM_ERROR: 'The transcription service is having trouble. Please try again in a few minutes.',
   UPSTREAM_TIMEOUT: 'Transcription took too long. Try a shorter recording.',
   NOT_FOUND: 'Something went wrong. Please try again.',

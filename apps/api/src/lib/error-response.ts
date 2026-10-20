@@ -1,7 +1,7 @@
 import type { ApiErrorCode, ValidationErrorDetail } from '@voxscribe/shared';
 
 import { MediaProcessingError } from '../media/ffmpeg';
-import { UpstreamError, UpstreamTimeoutError } from '../providers/errors';
+import { UpstreamError, UpstreamRejectedError, UpstreamTimeoutError } from '../providers/errors';
 import { HttpError } from './http-error';
 
 export interface ErrorResponse {
@@ -30,7 +30,14 @@ export function toErrorResponse(err: unknown): ErrorResponse {
       message: 'Could not read the audio from this file. It may be damaged or have no sound.',
     };
   }
-  // Before UpstreamError: the timeout error is its subclass.
+  // Before UpstreamError: the timeout and rejected errors are its subclasses.
+  if (err instanceof UpstreamRejectedError) {
+    return {
+      status: 422,
+      code: 'MEDIA_REJECTED',
+      message: 'The transcription service could not process this recording.',
+    };
+  }
   if (err instanceof UpstreamTimeoutError) {
     return {
       status: 504,

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ProviderAbortedError, UpstreamError, UpstreamTimeoutError } from '../errors';
+import {
+  ProviderAbortedError,
+  UpstreamError,
+  UpstreamRejectedError,
+  UpstreamTimeoutError,
+} from '../errors';
 import { createOpenAiTranscriptionProvider, type OpenAiTranscriptionOptions } from './openai';
 
 const API_KEY = 'sk-test-secret';
@@ -70,9 +75,37 @@ describe('createOpenAiTranscriptionProvider', () => {
     expect((body as FormData).get('language')).toBe(expected);
   });
 
+  it('sends the previous segment as the prompt when given', async () => {
+    // A fresh Response per call: a body can be read only once.
+    const fetch = vi
+      .fn<Fetch>()
+      .mockImplementation(() => Promise.resolve(jsonResponse(200, { text: 'ok' })));
+
+    await createProvider(fetch).transcribe({ ...input, prompt: '…end of part one' });
+    await createProvider(fetch).transcribe(input);
+
+    const prompts = fetch.mock.calls.map(([, init]) => (init?.body as FormData).get('prompt'));
+    expect(prompts).toEqual(['…end of part one', null]);
+  });
+
   it.each([
-    [400, { error: { message: 'Invalid file format.' } }],
+    [400, { error: { message: 'audio duration 1548 seconds is longer than 1400 seconds' } }],
+    [413, { error: { message: 'Maximum content size limit exceeded.' } }],
+  ])('maps HTTP %i to UpstreamRejectedError (the audio itself)', async (status, body) => {
+    const fetch = vi.fn<Fetch>().mockResolvedValue(jsonResponse(status, body));
+
+    const error = await createProvider(fetch)
+      .transcribe(input)
+      .catch((error: unknown) => error);
+
+    expect(error).toBeInstanceOf(UpstreamRejectedError);
+    expect(error).toMatchObject({ message: `OpenAI request failed: status ${status}` });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
     [401, { error: { message: 'Incorrect API key provided.' } }],
+    [429, { error: { message: 'Rate limit reached.' } }],
     [500, { error: { message: 'Server error.' } }],
   ])('maps HTTP %i to UpstreamError without retrying', async (status, body) => {
     const fetch = vi.fn<Fetch>().mockResolvedValue(jsonResponse(status, body));
@@ -83,6 +116,7 @@ describe('createOpenAiTranscriptionProvider', () => {
 
     expect(error).toBeInstanceOf(UpstreamError);
     expect(error).not.toBeInstanceOf(UpstreamTimeoutError);
+    expect(error).not.toBeInstanceOf(UpstreamRejectedError);
     expect(error).toMatchObject({
       provider: 'openai',
       message: `OpenAI request failed: status ${status}`,

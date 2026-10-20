@@ -1,16 +1,20 @@
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildExtractAudioArgs,
   buildProbeDurationArgs,
+  buildSplitAudioArgs,
   createMediaTools,
   MediaProcessingError,
   type SpawnFn,
 } from './ffmpeg';
+import { createTempDir, removeTempDir } from './temp-files';
 
 /** A stand-in for a spawned process: the test decides what it prints and how it exits. */
 class FakeChild extends EventEmitter {
@@ -98,6 +102,49 @@ describe('argument building', () => {
         "file:/tmp/job/input",
       ]
     `);
+  });
+
+  it('builds the split arguments', () => {
+    const args = buildSplitAudioArgs('/tmp/job/audio.mp3', '/tmp/job/segments', 600);
+
+    expect(args.slice(0, -1)).toMatchInlineSnapshot(`
+      [
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        "mp3",
+        "-i",
+        "file:/tmp/job/audio.mp3",
+        "-map",
+        "0:a:0",
+        "-map_metadata",
+        "-1",
+        "-c",
+        "copy",
+        "-f",
+        "segment",
+        "-segment_time",
+        "600",
+        "-segment_format",
+        "mp3",
+        "-reset_timestamps",
+        "1",
+        "-y",
+      ]
+    `);
+    // The separator differs between Windows and Linux.
+    expect(args.at(-1)).toBe(`file:${path.join('/tmp/job/segments', 'segment-%03d.mp3')}`);
+  });
+
+  it('escapes a percent sign in the segment dir', () => {
+    expect(buildSplitAudioArgs('in', '/tmp/100%/segments', 600).at(-1)).toBe(
+      `file:${path.join('/tmp/100%%/segments', 'segment-%03d.mp3')}`,
+    );
   });
 
   it('uses the given bitrate', () => {
@@ -212,6 +259,47 @@ describe('createMediaTools', () => {
       name: 'AbortError',
     });
     expect(spawn).not.toHaveBeenCalled();
+  });
+
+  describe('splitAudio', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+      dir = await createTempDir();
+    });
+
+    afterEach(async () => {
+      await removeTempDir(dir);
+    });
+
+    it('creates the dir and returns the written segments in order', async () => {
+      const { tools, lastChild } = setup();
+      const segmentsDir = path.join(dir, 'segments');
+
+      const done = tools.splitAudio('/tmp/in.mp3', segmentsDir, { segmentSec: 600 });
+      await vi.waitFor(lastChild);
+      // What ffmpeg would write, plus a file that is not a segment.
+      for (const name of ['segment-002.mp3', 'segment-000.mp3', 'segment-001.mp3', 'other.txt']) {
+        await writeFile(path.join(segmentsDir, name), '');
+      }
+      lastChild().exit(0);
+
+      await expect(done).resolves.toEqual(
+        ['segment-000.mp3', 'segment-001.mp3', 'segment-002.mp3'].map((name) =>
+          path.join(segmentsDir, name),
+        ),
+      );
+    });
+
+    it('fails when ffmpeg wrote no segments', async () => {
+      const { tools, lastChild } = setup();
+
+      const done = tools.splitAudio('/tmp/in.mp3', dir, { segmentSec: 600 });
+      await vi.waitFor(lastChild);
+      lastChild().exit(0);
+
+      await expect(done).rejects.toThrow(MediaProcessingError);
+    });
   });
 
   it('reports versions and undefined for a missing binary', async () => {

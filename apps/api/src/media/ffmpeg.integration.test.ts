@@ -34,6 +34,12 @@ async function generate(args: string[]) {
   await run(ffmpegPath, ['-hide_banner', '-v', 'error', ...args, '-y']);
 }
 
+async function generateTone(dir: string, name: string, durationSec: number): Promise<string> {
+  const file = path.join(dir, name);
+  await generate(['-f', 'lavfi', '-i', `sine=frequency=440:duration=${durationSec}`, file]);
+  return file;
+}
+
 describe.skipIf(!available && !required)('ffmpeg (real binaries)', () => {
   let dir: string;
   let video: string;
@@ -83,6 +89,29 @@ describe.skipIf(!available && !required)('ffmpeg (real binaries)', () => {
     await tools.extractAudio(video, audio, { maxDurationSec: 1 });
 
     expect(await tools.probeDuration(audio)).toBeCloseTo(1, 0);
+  });
+
+  it('splits an mp3 into segments without re-encoding', async () => {
+    const long = path.join(dir, 'long.mp3');
+    await tools.extractAudio(await generateTone(dir, 'long.wav', 7), long);
+
+    const segments = await tools.splitAudio(long, path.join(dir, 'segments'), { segmentSec: 3 });
+
+    expect(segments.map((segment) => path.basename(segment))).toEqual([
+      'segment-000.mp3',
+      'segment-001.mp3',
+      'segment-002.mp3',
+    ]);
+    const durations = await Promise.all(segments.map((segment) => tools.probeDuration(segment)));
+    expect(durations[0]).toBeCloseTo(3, 0);
+    expect(durations[1]).toBeCloseTo(3, 0);
+    expect(durations[2]).toBeCloseTo(1, 0);
+  });
+
+  it('refuses to split a file that is not an mp3', async () => {
+    await expect(
+      tools.splitAudio(video, path.join(dir, 'video-segments'), { segmentSec: 1 }),
+    ).rejects.toThrow(MediaProcessingError);
   });
 
   it('fails on a file that is not media', async () => {

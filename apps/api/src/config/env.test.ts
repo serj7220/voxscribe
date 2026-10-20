@@ -27,6 +27,7 @@ describe('loadEnv', () => {
       OPENAI_API_KEY: 'sk-test',
       OPENAI_TRANSCRIBE_MODEL: 'gpt-4o-transcribe',
       TRANSCRIBE_TIMEOUT_MS: 120_000,
+      TRANSCRIBE_SEGMENT_SEC: 600,
       LLM_PROVIDER: 'anthropic',
       ANTHROPIC_API_KEY: 'sk-ant-test',
       ANTHROPIC_MODEL: 'claude-sonnet-5',
@@ -60,6 +61,16 @@ describe('loadEnv', () => {
       MAX_QUEUED_JOBS: 0,
       JOB_TTL_MS: 60_000,
     });
+  });
+
+  it('keeps TRANSCRIBE_SEGMENT_SEC below the model limit of 1400 s', () => {
+    expect(loadEnv({ ...FAKES, TRANSCRIBE_SEGMENT_SEC: '1380' }).TRANSCRIBE_SEGMENT_SEC).toBe(1380);
+
+    const { exit } = mockExit();
+    expect(() => loadEnv({ ...FAKES, TRANSCRIBE_SEGMENT_SEC: '1500' })).toThrow(
+      'process.exit called',
+    );
+    expect(exit).toHaveBeenCalledWith(1);
   });
 
   it('treats an empty TEMP_DIR as unset', () => {
