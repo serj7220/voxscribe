@@ -237,7 +237,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
   snapshot-first stream already supports that).
 - Translation progress can jump (1/4 → 3/4): chunks run in parallel (`TRANSLATION_CONCURRENCY`) and
   finish together. Expected; mention in the README if it confuses anyone.
-- `FILE_TOO_LARGE` says "500 MB"; without WebAssembly the real limit is 100 MB (rare, kept simple).
+- ~~`FILE_TOO_LARGE` says "500 MB"; without WebAssembly the real limit is 100 MB.~~ Fixed after the
+  real run (it showed up with `?extraction=server`): the message names the limit that applies.
+- Real run, scenario 3: server extraction took ~2 s against ~29 s in the browser, but the upload
+  ran over localhost. Compare again over a real network after the M5 deploy.
 - The main web bundle is ~493 kB (153 kB gzip) — check what's in it (React Query devtools in production?)
   in M7/M8.
 - **Separate ticket right after M3 (before M4): "Summarize" button on a finished result.** One extra LLM
@@ -255,6 +258,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
   a rerun of the same file had none — non-deterministic model output, not the seams. If it shows
   up again: log per-segment text lengths (never the text) to locate the seams, try `temperature: 0`,
   and compare with the `prompt` context off.
+- Real run: names and domain terms are sometimes misheard by the speech model, and the translation
+  carries the error over (a wrong word stays wrong in Russian). Idea for M7: an optional
+  "names and terms" field — passed to OpenAI as part of `prompt` (it is meant for vocabulary) and
+  to the LLM as a glossary inside tags.
 - Phase 8: the direct path trusts the container's duration for the split decision; a file that
   understates it is refused by OpenAI and now fails with `MEDIA_REJECTED` (no retry, no hang).
 - The same 4xx → `MEDIA_REJECTED` mapping doesn't exist for Anthropic yet (a 400 there means our

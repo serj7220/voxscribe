@@ -1,4 +1,4 @@
-import { MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
+import { MAX_CLIENT_VIDEO_BYTES, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as extractModule from './extract-audio';
@@ -63,9 +63,13 @@ describe('prepareUpload', () => {
     extractMock.mockRejectedValue(new AudioExtractionError('out of memory'));
     const big = fakeFile('talk.mp4', 'video/mp4', MAX_SERVER_UPLOAD_BYTES + 1);
 
-    await expect(prepareUpload(big, { canExtractInBrowser: true })).rejects.toThrow(
-      FileTooLargeError,
+    const error = await prepareUpload(big, { canExtractInBrowser: true }).catch(
+      (caught: unknown) => caught,
     );
+
+    expect(error).toBeInstanceOf(FileTooLargeError);
+    // Only the server is left, so its limit is the one to show.
+    expect(error).toMatchObject({ maxBytes: MAX_SERVER_UPLOAD_BYTES });
   });
 
   it('rethrows an abort instead of falling back', async () => {
@@ -88,11 +92,18 @@ describe('prepareUpload', () => {
     expect(extractMock).not.toHaveBeenCalled();
   });
 
-  it('refuses a file nobody can take', async () => {
-    const huge = fakeFile('talk.mp4', 'video/mp4', MAX_SERVER_UPLOAD_BYTES + 1);
+  it.each([
+    ['without browser extraction', false, MAX_SERVER_UPLOAD_BYTES],
+    ['with browser extraction', true, MAX_CLIENT_VIDEO_BYTES],
+  ])('refuses a file nobody can take %s and names that limit', async (_, canExtract, limit) => {
+    const huge = fakeFile('talk.mp4', 'video/mp4', limit + 1);
 
-    await expect(prepareUpload(huge, { canExtractInBrowser: false })).rejects.toThrow(
-      FileTooLargeError,
+    const error = await prepareUpload(huge, { canExtractInBrowser: canExtract }).catch(
+      (caught: unknown) => caught,
     );
+
+    expect(error).toBeInstanceOf(FileTooLargeError);
+    expect(error).toMatchObject({ maxBytes: limit });
+    expect(extractMock).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,8 @@
 import { isAcceptedMediaFile, TranscribeOptionsSchema } from '@voxscribe/shared';
 import { z } from 'zod';
 
-import { planUpload, supportsBrowserExtraction } from '../media/plan-upload';
-import { getMessageForCode } from './errorMessages';
+import { maxProcessableBytes, planUpload, supportsBrowserExtraction } from '../media/plan-upload';
+import { getFileTooLargeMessage, getMessageForCode } from './errorMessages';
 
 /**
  * The form = the API's options schema from `@voxscribe/shared` + the file. The language and mode
@@ -21,7 +21,7 @@ export const TranscribeFormSchema = TranscribeOptionsSchema.extend({
       (file) =>
         planUpload(file, { canExtractInBrowser: supportsBrowserExtraction() }).kind !== 'too-large',
       {
-        error: getMessageForCode('FILE_TOO_LARGE'),
+        error: () => getFileTooLargeMessage(maxProcessableBytes(supportsBrowserExtraction())),
       },
     ),
 });
