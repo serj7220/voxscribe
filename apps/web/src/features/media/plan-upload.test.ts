@@ -5,7 +5,12 @@ import {
 } from '@voxscribe/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { planUpload, supportsBrowserExtraction, type UploadPlan } from './plan-upload';
+import {
+  maxProcessableBytes,
+  planUpload,
+  supportsBrowserExtraction,
+  type UploadPlan,
+} from './plan-upload';
 
 /** A File that reports `size` without allocating it. */
 function fakeFile(name: string, type: string, size: number): File {
@@ -62,6 +67,13 @@ describe('planUpload', () => {
     ],
   ])('%s', (_, file, canExtractInBrowser, plan) => {
     expect(planUpload(file, { canExtractInBrowser })).toEqual(plan);
+  });
+});
+
+describe('maxProcessableBytes', () => {
+  it('is the browser limit with extraction and the server limit without', () => {
+    expect(maxProcessableBytes(true)).toBe(MAX_CLIENT_VIDEO_BYTES);
+    expect(maxProcessableBytes(false)).toBe(MAX_SERVER_UPLOAD_BYTES);
   });
 });
 

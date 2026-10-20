@@ -1,12 +1,14 @@
-import { MAX_CLIENT_VIDEO_BYTES, MAX_MEDIA_DURATION_SEC } from '@voxscribe/shared';
+import { MAX_MEDIA_DURATION_SEC, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
 
 import { ApiRequestError, type ApiRequestErrorCode } from '../../api/client';
 import { FileTooLargeError } from '../media/prepare-upload';
 
-// The largest file the app can process (with browser extraction). Without WebAssembly the
-// server limit (100 MB) applies, but that is rare enough not to complicate the message.
-const MAX_FILE_MB = Math.floor(MAX_CLIENT_VIDEO_BYTES / (1024 * 1024));
 const MAX_DURATION_MIN = Math.floor(MAX_MEDIA_DURATION_SEC / 60);
+
+/** The size limit depends on the path (browser extraction or not), so the message takes it. */
+export function getFileTooLargeMessage(maxBytes: number): string {
+  return `The file is too large. The limit is ${Math.floor(maxBytes / (1024 * 1024))} MB.`;
+}
 
 /**
  * One message per code. A `Record` over the full union makes TypeScript flag a new API error
@@ -16,7 +18,8 @@ const messages: Record<ApiRequestErrorCode, string> = {
   BAD_REQUEST: 'The upload could not be read. Please try again.',
   VALIDATION_ERROR: 'Some of the options are invalid. Check the form and try again.',
   FILE_REQUIRED: 'Please choose an audio or video file first.',
-  FILE_TOO_LARGE: `The file is too large. The limit is ${MAX_FILE_MB} MB.`,
+  // From the API: the upload is over what the server accepts.
+  FILE_TOO_LARGE: getFileTooLargeMessage(MAX_SERVER_UPLOAD_BYTES),
   UNSUPPORTED_MEDIA_TYPE:
     'This file type is not supported. Choose an audio file (MP3, WAV, M4A, WebM, OGG, FLAC) or a video (MP4, MOV, WebM, MKV).',
   MEDIA_TOO_LONG: `The recording is too long. The limit is ${MAX_DURATION_MIN} minutes.`,
@@ -45,7 +48,7 @@ export function getTranscribeErrorMessage(error: unknown): string {
   }
   // Raised in the browser before anything is uploaded.
   if (error instanceof FileTooLargeError) {
-    return messages.FILE_TOO_LARGE;
+    return getFileTooLargeMessage(error.maxBytes);
   }
   return messages.INTERNAL_ERROR;
 }

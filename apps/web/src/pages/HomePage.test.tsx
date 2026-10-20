@@ -116,14 +116,17 @@ describe('HomePage — form checks', () => {
     expect(FakeXhr.instances).toHaveLength(0);
   });
 
-  it('rejects a file over the size limit before uploading', async () => {
+  it('rejects a file over the size limit before uploading and names the limit', async () => {
     renderHomePage();
     const big = mp3();
-    Object.defineProperty(big, 'size', { value: 501 * 1024 * 1024 });
+    Object.defineProperty(big, 'size', { value: 101 * 1024 * 1024 });
 
     chooseFile(big);
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/file is too large/i);
+    // jsdom has no Worker: no browser extraction, so the server's 100 MB applies.
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The file is too large. The limit is 100 MB.',
+    );
     expect(submitButton().disabled).toBe(true);
   });
 

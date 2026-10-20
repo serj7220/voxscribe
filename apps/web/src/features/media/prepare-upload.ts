@@ -1,9 +1,19 @@
+import { MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
+
 import { extractAudio } from './extract-audio';
-import { planUpload, supportsBrowserExtraction } from './plan-upload';
+import { maxProcessableBytes, planUpload, supportsBrowserExtraction } from './plan-upload';
 
 /** Neither the browser nor the server can take the file; nothing was uploaded. */
 export class FileTooLargeError extends Error {
   override readonly name = 'FileTooLargeError';
+
+  constructor(
+    /** The limit that applied — 500 MB with browser extraction, the server's 100 MB without. */
+    readonly maxBytes: number,
+    options?: ErrorOptions,
+  ) {
+    super('The file is too large to process', options);
+  }
 }
 
 export interface PreparedUpload {
@@ -41,7 +51,7 @@ export async function prepareUpload(
       return { file, extractedInBrowser: false };
     }
     case 'too-large': {
-      throw new FileTooLargeError('The file is too large to process');
+      throw new FileTooLargeError(maxProcessableBytes(canExtractInBrowser));
     }
     case 'extract': {
       onExtractProgress?.(0);
@@ -56,7 +66,8 @@ export async function prepareUpload(
           throw error;
         }
         if (plan.fallback === 'too-large') {
-          throw new FileTooLargeError('The file is too large to process', { cause: error });
+          // Only the server could take it now, and it is over the server's limit.
+          throw new FileTooLargeError(MAX_SERVER_UPLOAD_BYTES, { cause: error });
         }
         // Unsupported codec, out of memory, a blocked worker… the server's ffmpeg may still cope.
         console.warn('Browser audio extraction failed, uploading the original file', error);

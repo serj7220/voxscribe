@@ -36,6 +36,14 @@ export function planUpload(file: File, { canExtractInBrowser }: PlanUploadOption
 }
 
 /**
+ * The largest file `planUpload` accepts: with browser extraction the browser's limit, otherwise
+ * what the server takes. Shown to the user, so the message names the limit that applies.
+ */
+export function maxProcessableBytes(canExtractInBrowser: boolean): number {
+  return canExtractInBrowser ? MAX_CLIENT_VIDEO_BYTES : MAX_SERVER_UPLOAD_BYTES;
+}
+
+/**
  * Whether this browser can run ffmpeg.wasm at all (the single-threaded core needs only these).
  * In development `?extraction=server` turns it off, to try the server fallback on purpose.
  */
