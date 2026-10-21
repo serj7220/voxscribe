@@ -3,8 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { JobEvent, JobSnapshot, TranscribeResponse } from '@voxscribe/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { probeDuration } from '../features/media/probe-duration';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
 import { HomePage } from './HomePage';
+
+// jsdom never loads media metadata; the probe itself has its own tests.
+vi.mock('../features/media/probe-duration', () => ({ probeDuration: vi.fn() }));
+const probeMock = vi.mocked(probeDuration);
 
 const JOB_ID = '6f1c1f5e-3b1a-4c55-9a3e-0d6c2f9b7a11';
 
@@ -102,6 +107,8 @@ const transcriptResult: TranscribeResponse = {
 
 beforeEach(() => {
   installNetworkFakes();
+  probeMock.mockReset();
+  probeMock.mockResolvedValue(125);
 });
 
 describe('HomePage — form checks', () => {
@@ -128,6 +135,49 @@ describe('HomePage — form checks', () => {
       'The file is too large. The limit is 100 MB.',
     );
     expect(submitButton().disabled).toBe(true);
+  });
+
+  it('rejects a recording over the duration limit as soon as it is chosen', async () => {
+    probeMock.mockResolvedValue(61 * 60);
+    renderHomePage();
+
+    chooseFile(mp3());
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The recording is too long. The limit is 60 minutes.',
+    );
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('accepts a recording whose duration the browser cannot read', async () => {
+    probeMock.mockResolvedValue(undefined);
+    renderHomePage();
+
+    await submit();
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the button disabled while the file is checked', async () => {
+    let answer: (durationSec: number) => void = () => undefined;
+    probeMock.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderHomePage();
+
+    chooseFile(mp3());
+
+    expect(await screen.findByText('Checking the file…')).toBeDefined();
+    expect(submitButton().disabled).toBe(true);
+    act(() => {
+      answer(125);
+    });
+    await waitForSubmitEnabled();
+    expect(screen.queryByText('Checking the file…')).toBeNull();
   });
 
   it('keeps the button disabled until a file is chosen', () => {

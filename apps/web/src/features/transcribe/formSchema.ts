@@ -1,7 +1,8 @@
-import { isAcceptedMediaFile, TranscribeOptionsSchema } from '@voxscribe/shared';
+import { isAcceptedMediaFile, isTooLong, TranscribeOptionsSchema } from '@voxscribe/shared';
 import { z } from 'zod';
 
 import { maxProcessableBytes, planUpload, supportsBrowserExtraction } from '../media/plan-upload';
+import { probeDuration } from '../media/probe-duration';
 import { getFileTooLargeMessage, getMessageForCode } from './errorMessages';
 
 /**
@@ -9,6 +10,10 @@ import { getFileTooLargeMessage, getMessageForCode } from './errorMessages';
  * rules are not repeated here: the browser and the server run the very same zod checks, so
  * they can't drift apart. The file rules mirror the API's upload checks (same messages); the size
  * limit is whatever `planUpload` can handle — larger with browser extraction than without.
+ *
+ * The duration check is async (the browser reads the file's metadata), so the schema must be
+ * parsed with `parseAsync` — `zodResolver` does that by default. A duration the browser can't
+ * read passes here; the server's ffprobe check still applies.
  */
 export const TranscribeFormSchema = TranscribeOptionsSchema.extend({
   file: z
@@ -22,7 +27,15 @@ export const TranscribeFormSchema = TranscribeOptionsSchema.extend({
         planUpload(file, { canExtractInBrowser: supportsBrowserExtraction() }).kind !== 'too-large',
       {
         error: () => getFileTooLargeMessage(maxProcessableBytes(supportsBrowserExtraction())),
+        abort: true,
       },
+    )
+    .refine(
+      async (file) => {
+        const durationSec = await probeDuration(file);
+        return durationSec === undefined || !isTooLong(durationSec);
+      },
+      { error: getMessageForCode('MEDIA_TOO_LONG') },
     ),
 });
 

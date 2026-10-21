@@ -1,4 +1,5 @@
 import {
+  DURATION_TOLERANCE_SEC,
   EXTRACT_AUDIO_BITRATE_KBPS,
   EXTRACT_AUDIO_CHANNELS,
   EXTRACT_AUDIO_SAMPLE_RATE_HZ,
@@ -13,7 +14,7 @@ const INPUT_DIR = '/input';
  * Stop just past the limit, like the server does: a longer recording isn't encoded for minutes
  * only to be rejected, and the server still sees that it was too long (`MEDIA_TOO_LONG`).
  */
-const MAX_OUTPUT_SEC = MAX_MEDIA_DURATION_SEC + 2;
+const MAX_OUTPUT_SEC = MAX_MEDIA_DURATION_SEC + 2 * DURATION_TOLERANCE_SEC;
 
 /** ffmpeg.wasm could not be loaded or could not convert this file. */
 export class AudioExtractionError extends Error {

@@ -1,15 +1,15 @@
 import path from 'node:path';
 
-import { canTranscribeAsIs, MAX_MEDIA_DURATION_SEC, type RunningJobStage } from '@voxscribe/shared';
+import {
+  canTranscribeAsIs,
+  DURATION_TOLERANCE_SEC,
+  isTooLong,
+  MAX_MEDIA_DURATION_SEC,
+  type RunningJobStage,
+} from '@voxscribe/shared';
 
 import { HttpError } from '../lib/http-error';
 import { MediaProcessingError, type MediaTools } from '../media/ffmpeg';
-
-/**
- * Slack for rounding: an mp3 comes out a few milliseconds longer than its source (encoder
- * padding), so a recording of exactly 60 minutes must not be rejected.
- */
-const DURATION_TOLERANCE_SEC = 1;
 
 /** Name of the extracted audio inside the job's temp dir. */
 const EXTRACTED_FILE_NAME = 'audio.mp3';
@@ -170,7 +170,7 @@ function isMp3({ originalName, mimeType }: UploadedFile): boolean {
 }
 
 function assertNotTooLong(durationSec: number | undefined): void {
-  if (durationSec !== undefined && durationSec > MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC) {
+  if (durationSec !== undefined && isTooLong(durationSec)) {
     const maxMinutes = MAX_MEDIA_DURATION_SEC / 60;
     throw new HttpError(
       413,

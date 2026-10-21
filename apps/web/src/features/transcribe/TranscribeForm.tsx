@@ -56,6 +56,8 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
     defaultValues: { sourceLang: 'auto', mode: 'transcript', targetLang: getDefaultTargetLang() },
   });
   const { errors } = formState;
+  // The duration check reads the file's metadata: usually milliseconds, at most a few seconds.
+  const isCheckingFile = formState.validatingFields.file === true;
   // The input type allows `undefined` (the schema has a default); the form always holds one.
   const mode: OutputMode = useWatch({ control, name: 'mode' }) ?? 'transcript';
   // Typed as `File` by the schema, but there is none until the user picks one. A plain
@@ -98,6 +100,9 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
               {errors.file.message}
             </p>
           )}
+          {isCheckingFile && !errors.file && (
+            <p className="text-sm text-slate-500">Checking the file…</p>
+          )}
         </div>
 
         <ModeSelector registration={register('mode', { deps: ['targetLang'] })} />
@@ -121,7 +126,7 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
 
         <button
           type="submit"
-          disabled={!file || errors.file !== undefined}
+          disabled={!file || errors.file !== undefined || isCheckingFile}
           className="self-start rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
         >
           {submitLabel[mode]}

@@ -47,6 +47,10 @@ megabytes, of which the speech track is a tiny part. Forces:
    60 minutes (`MEDIA_TOO_LONG`) before any upstream call. Whenever it extracts — also for files whose
    container states no duration, like MediaRecorder WebM — ffmpeg stops writing just past the limit
    (`-t`) and the duration is read from **our own output**. The browser applies the same `-t` cap.
+   As soon as a file is chosen, the browser also reads its duration from the container metadata
+   (a `<video preload="metadata">` element, milliseconds, no ffmpeg.wasm) and refuses a recording
+   over the limit before extracting or uploading anything. That is a hint for the user only; when
+   the browser can't tell, nothing changes, and the server check is the one we rely on.
 
 Limits: `MAX_CLIENT_VIDEO_BYTES` = 500 MB (largest file we try in the browser, to be tuned on real
 runs), `MAX_SERVER_UPLOAD_BYTES` = 100 MB, `MAX_TRANSCRIPTION_BYTES` = 25 MB.
