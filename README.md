@@ -7,8 +7,6 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
 > jobs with live progress; sign-in and deployment are coming next — see the [roadmap](#roadmap).
 
-<!-- TODO(M3): screenshot or GIF of the progress stepper -->
-
 ## Features
 
 - Upload an audio file (mp3, wav, m4a, webm, ogg, flac) or a video (mp4, mov, webm, mkv) — up to
@@ -236,7 +234,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M0** Foundation — monorepo, tooling, API health, web shell, CI
 - [x] **M1** Walking skeleton — audio upload → OpenAI transcript in the browser
 - [x] **M2** Languages & modes — translation and summary
-- [ ] **M3** Video, async jobs, SSE progress
+- [x] **M3** Video, async jobs, SSE progress
 - [ ] **M4** SSO & budget protection
 - [ ] **M5** First deploy + CD
 - [ ] **M6** Audit log & admin
