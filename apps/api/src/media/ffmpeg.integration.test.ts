@@ -40,7 +40,9 @@ async function generateTone(dir: string, name: string, durationSec: number): Pro
   return file;
 }
 
-describe.skipIf(!available && !required)('ffmpeg (real binaries)', () => {
+// Each test starts ffmpeg several times (~0.5 s per process on Windows); with the other test
+// files running in parallel the default 5 s is not enough.
+describe.skipIf(!available && !required)('ffmpeg (real binaries)', { timeout: 30_000 }, () => {
   let dir: string;
   let video: string;
 

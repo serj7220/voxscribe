@@ -185,6 +185,30 @@ server into ~10-minute segments, ADR-0006.
 
 **Check:** `pnpm nx run-many -t lint typecheck test`; then rerun real scenario 1 (25-min video).
 
+## Phase 9 — Duration check in the browser (added after real-run scenario 5)
+
+Found in real-run scenario 5: a 1:25:45 recording was extracted in the browser (cut at 60:02),
+uploaded (21.6 MB) and only then refused by the server with `MEDIA_TOO_LONG`. Agreed with the
+developer: tell the user as soon as the file is chosen.
+
+- `features/media/probe-duration.ts` — `readDuration(file)`: a `<video preload="metadata">` on an
+  object URL reads the container's duration (milliseconds, no ffmpeg.wasm). `undefined` for
+  `Infinity`/`NaN`/0 (MediaRecorder WebM), a load error (a codec the browser doesn't play) or after
+  a 5 s timeout. `probeDuration` caches the promise per `File` (`WeakMap`): the form re-validates the
+  file on every field change.
+- Form schema: an async `.refine` on `file` → `MEDIA_TOO_LONG` message under the field, the submit
+  button disabled; "Checking the file…" while it runs. The size refine now aborts, so a too-large file
+  is not probed.
+- `DURATION_TOLERANCE_SEC` and `isTooLong()` moved to `@voxscribe/shared` — one rule for the browser
+  and the server.
+- The browser value is a hint, not a check: when it is unknown nothing changes, and the server's
+  ffprobe check stays the one we rely on.
+- Also: the real-ffmpeg integration test got a 30 s timeout — on Windows the split test takes ~3.3 s
+  alone and went over the default 5 s with the other test files running in parallel.
+
+**Check:** `pnpm nx run-many -t lint typecheck test`; in the browser: the 1:25:45 file is refused right
+after choosing it, a file under 60 min passes, a MediaRecorder WebM still goes through.
+
 ---
 
 ## Definition of Done
@@ -273,5 +297,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
   prompt is wrong — a bug, so `UPSTREAM_ERROR` is right for now).
 - `/api/health` polling is logged with all request headers at `info` — noisy in the dev log (see the
   pino-http `customLogLevel`/`redact` follow-up for the template).
+- Real run, scenario 4: the `Job cancelled|failed` log line says neither the stage the job stopped
+  at nor how many paid calls it made (a cancel at 3/5 had paid for three segments and aborted a
+  fourth). Log `stage` and `transcriptionCalls`/`llmCalls` for every outcome, not only `completed` —
+  needed for budget protection (M4) and the audit log (M6).
+- No favicon: every page load logs a 404 in the console. Add one in M7 (also a **[template]** item).
 - Per-job `EventEmitter` keeps Node's default of 10 listeners — more than 10 SSE clients on one job log a
   leak warning. Fine with owner-only access (M4).

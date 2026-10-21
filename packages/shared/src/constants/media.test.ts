@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canTranscribeAsIs,
+  DURATION_TOLERANCE_SEC,
   EXTRACT_AUDIO_BITRATE_KBPS,
   isAcceptedAudioFile,
   isAcceptedMediaFile,
   isAcceptedVideoFile,
+  isTooLong,
   MAX_MEDIA_DURATION_SEC,
   MAX_TRANSCRIPTION_BYTES,
 } from './media';
@@ -87,6 +89,16 @@ describe('canTranscribeAsIs', () => {
     ['a WebM reported as video', { name: 'clip.webm', type: 'video/webm', size: 1000 }],
   ])('rejects %s', (_, file) => {
     expect(canTranscribeAsIs(file)).toBe(false);
+  });
+});
+
+describe('isTooLong', () => {
+  it.each([
+    ['exactly the limit', MAX_MEDIA_DURATION_SEC, false],
+    ['the limit plus encoder padding', MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC, false],
+    ['just over the tolerance', MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC + 0.01, true],
+  ])('%s → %s', (_, durationSec, expected) => {
+    expect(isTooLong(durationSec)).toBe(expected);
   });
 });
 

@@ -22,8 +22,23 @@ export const MAX_SERVER_UPLOAD_BYTES = 100 * MB;
  */
 export const MAX_CLIENT_VIDEO_BYTES = 500 * MB;
 
-/** Longest recording we process (checked with ffprobe before any upstream call). */
+/**
+ * Longest recording we process: checked with ffprobe on the server before any upstream call, and
+ * in the browser (from the file's metadata) as soon as the file is chosen.
+ */
 export const MAX_MEDIA_DURATION_SEC = 60 * 60;
+
+/**
+ * Slack for rounding: an mp3 comes out a few milliseconds longer than its source (encoder
+ * padding), and containers round their duration differently, so a recording of exactly 60 minutes
+ * must not be rejected.
+ */
+export const DURATION_TOLERANCE_SEC = 1;
+
+/** The one duration rule for the browser and the server. */
+export function isTooLong(durationSec: number): boolean {
+  return durationSec > MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC;
+}
 
 /**
  * Settings of the extracted audio — the same in the browser (ffmpeg.wasm) and on the server
