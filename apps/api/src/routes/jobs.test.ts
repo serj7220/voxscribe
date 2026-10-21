@@ -247,10 +247,17 @@ describe('DELETE /api/jobs/:id', () => {
 describe('GET /api/jobs/:id/events', () => {
   it('streams snapshot → stages → completed with SSE headers', async () => {
     const app = createTestApp({
-      transcriptionProvider: createFakeTranscriptionProvider({ delayMs: 50 }),
+      transcriptionProvider: createFakeTranscriptionProvider({ delayMs: 300 }),
     });
     const baseUrl = await listen(app);
     const jobId = await createJob(app, { mode: 'summary', targetLang: 'ru' });
+    // Open the stream mid-transcription, so the list below doesn't depend on timing.
+    await vi.waitFor(
+      () => {
+        expect(jobs.store.get(jobId)?.stage).toBe('transcribing');
+      },
+      { interval: 5 },
+    );
 
     const { response, events } = await readEvents(`${baseUrl}/api/jobs/${jobId}/events`);
 
@@ -263,7 +270,10 @@ describe('GET /api/jobs/:id/events', () => {
       'completed',
     ]);
     // The job already reached `transcribing` when the stream opened: the snapshot carries it.
-    expect(events[0]).toMatchObject({ type: 'snapshot', job: { id: jobId } });
+    expect(events[0]).toMatchObject({
+      type: 'snapshot',
+      job: { id: jobId, stage: 'transcribing' },
+    });
   });
 
   it('sends only the snapshot for a finished job and ends the stream', async () => {
