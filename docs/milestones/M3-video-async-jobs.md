@@ -213,14 +213,14 @@ after choosing it, a file under 60 min passes, a MediaRecorder WebM still goes t
 
 ## Definition of Done
 
-- [ ] Video and audio up to 60 min work end to end with live progress by stage
-- [ ] Browser extraction is the default; server fallback works; ffmpeg.wasm is lazy-loaded
-- [ ] Cancel works at every stage and leaves no temp files and no running upstream calls
-- [ ] SSE survives reconnects (snapshot first) and is not cut by idle proxies (heartbeat)
-- [ ] All events are validated with shared zod schemas on both sides
-- [ ] Fake providers: whole flow without keys/network; CI green, including the ffmpeg integration test
-- [ ] No media, transcript or output text kept after a job or written to logs
-- [ ] README updated, ADR-0004, ADR-0005 and ADR-0006 in place
+- [x] Video and audio up to 60 min work end to end with live progress by stage
+- [x] Browser extraction is the default; server fallback works; ffmpeg.wasm is lazy-loaded
+- [x] Cancel works at every stage and leaves no temp files and no running upstream calls
+- [x] SSE survives reconnects (snapshot first) and is not cut by idle proxies (heartbeat)
+- [x] All events are validated with shared zod schemas on both sides
+- [x] Fake providers: whole flow without keys/network; CI green, including the ffmpeg integration test
+- [x] No media, transcript or output text kept after a job or written to logs
+- [x] README updated, ADR-0004, ADR-0005 and ADR-0006 in place
 
 ## Out of scope for M3
 
@@ -302,5 +302,7 @@ _(Claude Code: add ideas here instead of implementing them.)_
   fourth). Log `stage` and `transcriptionCalls`/`llmCalls` for every outcome, not only `completed` —
   needed for budget protection (M4) and the audit log (M6).
 - No favicon: every page load logs a 404 in the console. Add one in M7 (also a **[template]** item).
+- README has no screenshot or GIF of the progress stepper yet (the `TODO(M3)` comment was removed).
+  Record one for the M7 UX pass or the M9 showcase, with fake providers and `FAKE_DELAY_MS`.
 - Per-job `EventEmitter` keeps Node's default of 10 listeners — more than 10 SSE clients on one job log a
   leak warning. Fine with owner-only access (M4).
