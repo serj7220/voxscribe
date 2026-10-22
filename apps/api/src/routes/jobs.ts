@@ -5,14 +5,18 @@ import {
   type JobEvent,
   JobIdSchema,
   JobSnapshotSchema,
+  type SummaryResponse,
+  SummaryResponseSchema,
   TranscribeOptionsSchema,
 } from '@voxscribe/shared';
 import { type Request, type RequestHandler, type Response, Router } from 'express';
 import multer from 'multer';
 
 import { type JobRunner, queueFullError } from '../jobs/job-runner';
-import { type JobStore, toSnapshot } from '../jobs/job-store';
+import { jobNotFoundError, type JobStore, toSnapshot } from '../jobs/job-store';
+import type { JobSummarizer } from '../jobs/job-summarizer';
 import { isTerminalStatus, type Job } from '../jobs/types';
+import { toErrorResponse } from '../lib/error-response';
 import { HttpError } from '../lib/http-error';
 import { parseRequest } from '../lib/validation';
 import { createTempDir, removeTempDir } from '../media/temp-files';
@@ -27,6 +31,7 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 export interface JobsRouterOptions {
   store: JobStore;
   runner: JobRunner;
+  summarizer: JobSummarizer;
   maxUploadBytes: number;
   /** Parent of the per-job temp dirs (`TEMP_DIR`); the OS temp dir by default. */
   tempDir?: string;
@@ -37,6 +42,7 @@ export interface JobsRouterOptions {
 export function createJobsRouter({
   store,
   runner,
+  summarizer,
   maxUploadBytes,
   tempDir,
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
@@ -111,6 +117,54 @@ export function createJobsRouter({
     res.status(204).end();
   });
 
+  // No body: the summary is always of the transcript kept in the job (see `JobSummarizer`).
+  router.post('/jobs/:id/summary', async (req, res) => {
+    const jobId = findJob(store, req.params.id).id;
+    const startedAt = performance.now();
+    const requestMs = () => Math.round(performance.now() - startedAt);
+
+    // The client went away before the answer: no one will read the summary.
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        controller.abort();
+      }
+    });
+
+    try {
+      const { response, from, stats } = await summarizer.summarize(jobId, controller.signal);
+      // Never the summary or the transcript — only what the request cost.
+      req.log.info(
+        {
+          jobId,
+          summary: {
+            from,
+            lang: response.lang,
+            ...stats,
+            ...(from === 'llm' && { usage: response.usage }),
+            requestMs: requestMs(),
+          },
+        },
+        'Summary request completed',
+      );
+      const body: SummaryResponse = SummaryResponseSchema.parse(response);
+      res.json(body);
+    } catch (error) {
+      // The connection is closed: there is no one to answer.
+      if (controller.signal.aborted) {
+        req.log.info({ jobId, summary: { requestMs: requestMs() } }, 'Summary request aborted');
+        return;
+      }
+      // The stack of a 5xx is logged by pino-http (`res.err`); this line says what it cost.
+      const { status, code } = toErrorResponse(error);
+      req.log[status >= 500 ? 'warn' : 'info'](
+        { jobId, summary: { errorCode: code, requestMs: requestMs() } },
+        'Summary request failed',
+      );
+      throw error;
+    }
+  });
+
   return router;
 }
 
@@ -167,17 +221,12 @@ function streamEvents(
   });
 }
 
-/** Unknown, removed after its TTL, or not even a valid id — the same 404 for all. */
 function findJob(store: JobStore, id: string | undefined): Job {
   const job = id !== undefined && JobIdSchema.safeParse(id).success ? store.get(id) : undefined;
   if (!job) {
     throw jobNotFoundError();
   }
   return job;
-}
-
-function jobNotFoundError(): HttpError {
-  return new HttpError(404, 'JOB_NOT_FOUND', 'This job does not exist or has expired.');
 }
 
 /**

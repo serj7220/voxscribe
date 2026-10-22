@@ -10,6 +10,7 @@ import {
   type JobEvent,
   JobEventSchema,
   JobSnapshotSchema,
+  SummaryResponseSchema,
 } from '@voxscribe/shared';
 import { createParser } from 'eventsource-parser';
 import { pino } from 'pino';
@@ -18,6 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../app';
 import type { Jobs, JobsOptions } from '../jobs';
+import type { LlmProvider } from '../providers/llm';
+import { createFakeLlmProvider } from '../providers/llm/fake';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
 import { createTestJobs } from '../test/create-test-jobs';
 
@@ -341,5 +344,121 @@ describe('GET /api/jobs/:id/events', () => {
     const response = await request(app).get(`/api/jobs/${UNKNOWN_ID}/events`).expect(404);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_NOT_FOUND');
+  });
+});
+
+describe('POST /api/jobs/:id/summary', () => {
+  async function createCompletedJob(
+    app: ReturnType<typeof createTestApp>,
+    fields: Record<string, string> = {},
+  ) {
+    const jobId = await createJob(app, fields);
+    await vi.waitFor(() => {
+      expect(jobs.store.get(jobId)?.status).toBe('completed');
+    });
+    return jobId;
+  }
+
+  it('summarizes a transcript and answers a repeated request with the same summary', async () => {
+    const complete = vi.fn<LlmProvider['complete']>((input) =>
+      createFakeLlmProvider({ transform: () => 'The gist.' }).complete(input),
+    );
+    const app = createTestApp({ llmProvider: { model: 'fake', complete } });
+    const jobId = await createCompletedJob(app);
+
+    const first = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
+    const second = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
+
+    expect(SummaryResponseSchema.parse(first.body)).toMatchObject({
+      lang: 'auto',
+      summary: 'The gist.',
+      model: 'fake',
+    });
+    expect(second.body).toEqual(first.body);
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
+  it('summarizes a translation in its target language', async () => {
+    const app = createTestApp();
+    const jobId = await createCompletedJob(app, {
+      sourceLang: 'en',
+      mode: 'translation',
+      targetLang: 'ru',
+    });
+
+    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
+
+    expect(SummaryResponseSchema.parse(response.body).lang).toBe('ru');
+  });
+
+  it.each([UNKNOWN_ID, 'not-a-uuid'])('answers 404 JOB_NOT_FOUND for %s', async (id) => {
+    const app = createTestApp();
+
+    const response = await request(app).post(`/api/jobs/${id}/summary`).expect(404);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_NOT_FOUND');
+  });
+
+  it('answers 409 SUMMARY_NOT_AVAILABLE while the job is still running', async () => {
+    const app = createTestApp({
+      transcriptionProvider: createFakeTranscriptionProvider({ delayMs: 60_000 }),
+    });
+    const jobId = await createJob(app);
+
+    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(409);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('SUMMARY_NOT_AVAILABLE');
+  });
+
+  it('answers 409 SUMMARY_NOT_AVAILABLE for a result that already is a summary', async () => {
+    const app = createTestApp();
+    const jobId = await createCompletedJob(app, { mode: 'summary', targetLang: 'ru' });
+
+    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(409);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('SUMMARY_NOT_AVAILABLE');
+  });
+
+  it('answers 502 UPSTREAM_ERROR when the LLM fails, and keeps no summary', async () => {
+    // Transcript mode doesn't call the LLM, so the job itself completes.
+    const app = createTestApp({ llmProvider: createFakeLlmProvider({ fail: 'upstream' }) });
+    const jobId = await createCompletedJob(app);
+
+    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(502);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('UPSTREAM_ERROR');
+    expect(jobs.store.get(jobId)).not.toHaveProperty('summary');
+  });
+
+  it('aborts the LLM call when the client goes away', async () => {
+    const signals: AbortSignal[] = [];
+    const app = createTestApp({
+      llmProvider: createFakeLlmProvider({
+        delayMs: (input) => {
+          if (input.signal) {
+            signals.push(input.signal);
+          }
+          return 60_000;
+        },
+      }),
+    });
+    const baseUrl = await listen(app);
+    const jobId = await createCompletedJob(app);
+    const controller = new AbortController();
+
+    const pending = fetch(`${baseUrl}/api/jobs/${jobId}/summary`, {
+      method: 'POST',
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => {
+      expect(signals).toHaveLength(1);
+    });
+    controller.abort();
+    await pending.catch(() => undefined);
+
+    await vi.waitFor(() => {
+      expect(signals[0]?.aborted).toBe(true);
+    });
+    expect(jobs.store.get(jobId)).not.toHaveProperty('summary');
   });
 });

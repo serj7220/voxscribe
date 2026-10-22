@@ -1,4 +1,9 @@
-import { type JobEvent, JobIdSchema, type TranscribeResponse } from '@voxscribe/shared';
+import {
+  type JobEvent,
+  JobIdSchema,
+  type SummaryResponse,
+  type TranscribeResponse,
+} from '@voxscribe/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
@@ -165,6 +170,54 @@ describe('createJobStore', () => {
 
   it('returns undefined when subscribing to an unknown job', () => {
     expect(store.subscribe('missing', vi.fn())).toBeUndefined();
+  });
+
+  describe('setSummary', () => {
+    const summary: SummaryResponse = {
+      lang: 'auto',
+      summary: 'A greeting.',
+      model: 'fake',
+      usage: { llmInputTokens: 10, llmOutputTokens: 3 },
+      processingMs: 4,
+    };
+
+    function addCompletedJob() {
+      const added = addJob();
+      store.setStage(added.id, 'transcribing');
+      store.complete(added.id, result);
+      return added;
+    }
+
+    it('keeps the summary of a completed job out of the snapshot and emits nothing', () => {
+      const { id, events } = addCompletedJob();
+      const before = store.get(id);
+
+      store.setSummary(id, summary);
+
+      const job = store.get(id);
+      expect(job?.summary).toEqual(summary);
+      expect(job?.updatedAt).toBe(before?.updatedAt);
+      expect(job && toSnapshot(job)).not.toHaveProperty('summary');
+      expect(events.map(({ type }) => type)).toEqual(['stage', 'completed']);
+    });
+
+    it('refuses a job that has not completed', () => {
+      const { id } = addJob();
+      store.setStage(id, 'transcribing');
+
+      expect(() => {
+        store.setSummary(id, summary);
+      }).toThrow(/only a completed job gets a summary/);
+    });
+
+    it('rejects a summary the shared contract does not allow', () => {
+      const { id } = addCompletedJob();
+
+      expect(() => {
+        store.setSummary(id, { ...summary, processingMs: -1 });
+      }).toThrow(ZodError);
+      expect(store.get(id)).not.toHaveProperty('summary');
+    });
   });
 
   it('removes a finished job after the TTL and keeps an unfinished one', () => {

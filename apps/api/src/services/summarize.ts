@@ -6,7 +6,8 @@ import type { LlmStepResult } from './types';
 
 export interface SummarizeInput {
   text: string;
-  targetLang: LanguageCode;
+  /** Omitted: in the language of the transcript (a recording transcribed with `auto`). */
+  targetLang?: LanguageCode | undefined;
   signal?: AbortSignal;
 }
 
