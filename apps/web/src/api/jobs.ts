@@ -5,9 +5,10 @@ import {
   JobEventSchema,
   type JobSnapshot,
   JobSnapshotSchema,
+  SummaryResponseSchema,
   type TranscribeOptions,
 } from '@voxscribe/shared';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { z } from 'zod';
 
 import { apiFetch } from './client';
@@ -163,6 +164,35 @@ export function useJobEvents(jobId: string | undefined): void {
 export function useCancelJobMutation() {
   return useMutation({
     mutationFn: (jobId: string) => apiFetch(`/jobs/${jobId}`, z.undefined(), { method: 'DELETE' }),
+  });
+}
+
+/**
+ * `POST /api/jobs/:id/summary` — no body: the server summarizes the transcript it keeps in the
+ * job. A repeated request costs nothing (the server keeps the summary), so a retry is safe.
+ *
+ * The request is aborted when the component unmounts — a new result replaces the old one, and
+ * nobody would read its summary. (A mutation has no `signal` of its own, unlike a query.)
+ */
+export function useSummaryMutation(jobId: string) {
+  const controllerRef = useRef<AbortController>(undefined);
+
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort();
+    };
+  }, []);
+
+  return useMutation({
+    mutationFn: () => {
+      controllerRef.current?.abort();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      return apiFetch(`/jobs/${jobId}/summary`, SummaryResponseSchema, {
+        method: 'POST',
+        signal: controller.signal,
+      });
+    },
   });
 }
 

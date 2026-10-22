@@ -68,7 +68,10 @@ export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
         </div>
       </div>
 
-      {job?.status === 'completed' && job.result && <ResultView result={job.result} />}
+      {/* Keyed by the job: a new result starts with a fresh summary panel (and aborts the old request). */}
+      {job?.status === 'completed' && job.result && (
+        <ResultView key={job.id} jobId={job.id} result={job.result} />
+      )}
     </section>
   );
 }

@@ -43,6 +43,24 @@ export function getMessageForCode(code: ApiRequestErrorCode): string {
   return messages[code];
 }
 
+/**
+ * The summary is a request on a finished result, so a few codes mean something else here: the
+ * job is gone after its TTL (or a restart), and "upstream" is the LLM, not transcription.
+ */
+const summaryMessages: Partial<Record<ApiRequestErrorCode, string>> = {
+  JOB_NOT_FOUND:
+    'This result is no longer on the server — results are kept for a limited time. Upload the file again to get a summary.',
+  UPSTREAM_ERROR: 'The summary service is having trouble. Please try again in a few minutes.',
+  UPSTREAM_TIMEOUT: 'The summary took too long. Please try again.',
+};
+
+export function getSummaryErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    return summaryMessages[error.code] ?? messages[error.code];
+  }
+  return messages.INTERNAL_ERROR;
+}
+
 export function getTranscribeErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     return messages[error.code];
