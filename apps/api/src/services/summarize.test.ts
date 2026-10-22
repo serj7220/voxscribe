@@ -27,7 +27,7 @@ describe('summarizeText', () => {
     expect(complete.mock.calls[0]?.[0].maxTokens).toBe(500);
     expect(result).toMatchObject({
       text: 'The gist.\n- Point one.',
-      promptVersion: 'summarize@1',
+      promptVersion: 'summarize@2',
       llmCalls: 1,
     });
   });
@@ -41,6 +41,16 @@ describe('summarizeText', () => {
     );
 
     expect(complete.mock.calls[0]?.[0].prompt).toContain('Target language: German (Deutsch).');
+  });
+
+  it('without a target language, uses the variant for the language of the transcript', async () => {
+    const { provider, complete } = createSpyProvider();
+
+    await summarizeText({ text: 'Hi.' }, { llmProvider: provider, maxOutputTokens: 500 });
+
+    const input = complete.mock.calls[0]?.[0];
+    expect(input?.prompt).not.toContain('Target language');
+    expect(input?.system).toContain('in the language of the transcript');
   });
 
   it('forwards the abort signal', async () => {

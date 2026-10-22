@@ -9,9 +9,12 @@ import {
   type JobSnapshot,
   JobSnapshotSchema,
   type RunningJobStage,
+  type SummaryResponse,
+  SummaryResponseSchema,
   type TranscribeResponse,
 } from '@voxscribe/shared';
 
+import { HttpError } from '../lib/http-error';
 import { isTerminalStatus, type Job } from './types';
 
 export type JobListener = (event: JobEvent) => void;
@@ -44,6 +47,11 @@ export interface JobStore {
   /** `error` without the request id — the store adds the job's own. */
   fail(id: string, error: Omit<ApiErrorBody, 'requestId'>): void;
   cancel(id: string): void;
+  /**
+   * Keeps the summary of a completed job — the one change a finished job accepts. Emits no
+   * event: the stream ended with the job.
+   */
+  setSummary(id: string, summary: SummaryResponse): void;
   /** Stops the TTL timers (tests, shutdown). */
   dispose(): void;
 }
@@ -59,9 +67,15 @@ interface JobRecord {
 export function toSnapshot({
   ownerId: _ownerId,
   requestId: _requestId,
+  summary: _summary,
   ...snapshot
 }: Job): JobSnapshot {
   return snapshot;
+}
+
+/** Unknown, removed after its TTL, or not even a valid id — the same 404 for all. */
+export function jobNotFoundError(): HttpError {
+  return new HttpError(404, 'JOB_NOT_FOUND', 'This job does not exist or has expired.');
 }
 
 export function createJobStore({ ttlMs, validate = true }: JobStoreOptions): JobStore {
@@ -189,6 +203,18 @@ export function createJobStore({ ttlMs, validate = true }: JobStoreOptions): Job
         },
         event: { type: 'cancelled' },
       }));
+    },
+
+    setSummary(id, summary) {
+      const record = getRecord(id);
+      if (record.job.status !== 'completed') {
+        throw new Error(`Job ${id} is ${record.job.status}, only a completed job gets a summary`);
+      }
+      if (validate) {
+        SummaryResponseSchema.parse(summary);
+      }
+      // `updatedAt` stays: it tracks the job's lifecycle, which ended with the result.
+      record.job = { ...record.job, summary };
     },
 
     dispose() {

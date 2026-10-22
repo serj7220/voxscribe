@@ -80,7 +80,7 @@ describe('processMedia', () => {
 
     expect(complete.mock.calls[0]?.[0].system).toMatch(/summarize/i);
     expect(response).toMatchObject({ mode: 'summary', output: 'Привет.' });
-    expect(stats).toEqual({ promptVersion: 'summarize@1', transcriptionCalls: 1, llmCalls: 1 });
+    expect(stats).toEqual({ promptVersion: 'summarize@2', transcriptionCalls: 1, llmCalls: 1 });
   });
 
   it('forwards an explicit source language to transcription', async () => {

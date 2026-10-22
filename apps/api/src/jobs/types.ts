@@ -3,6 +3,7 @@ import type {
   JobSnapshot,
   JobStatus,
   RunningJobStage,
+  SummaryResponse,
   TranscribeOptions,
   TranscribeResponse,
 } from '@voxscribe/shared';
@@ -15,6 +16,11 @@ export interface Job extends JobSnapshot {
   ownerId?: string;
   /** The request that created the job: logged with the job and echoed in its `error`. */
   requestId?: string;
+  /**
+   * Made on request after the job completed (`POST /api/jobs/:id/summary`) and kept until the
+   * TTL, so asking again costs nothing. Not part of the snapshot.
+   */
+  summary?: SummaryResponse;
 }
 
 /** What `POST /api/jobs` hands over to the runner. */
