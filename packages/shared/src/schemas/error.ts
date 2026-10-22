@@ -31,6 +31,10 @@ export const API_ERROR_CODES = [
    * doesn't accept) — retrying the same file won't help (HTTP 422).
    */
   'MEDIA_REJECTED',
+  /**
+   * No summary for this job: it hasn't completed, or its result already is a summary (HTTP 409).
+   */
+  'SUMMARY_NOT_AVAILABLE',
   /** The AI provider returned an error or could not be reached. */
   'UPSTREAM_ERROR',
   /** The AI provider did not answer in time. */

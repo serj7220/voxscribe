@@ -60,9 +60,15 @@ const ResponseBaseSchema = z.object({
 });
 
 /** Model ids, e.g. `gpt-4o-transcribe` (`fake` in tests and demos). */
-const ModelIdSchema = z.string().min(1);
+export const ModelIdSchema = z.string().min(1);
 
 const TokenCountSchema = z.number().int().nonnegative();
+
+/** Tokens of the LLM step, summed over all its calls. */
+export const LlmUsageSchema = z.object({
+  llmInputTokens: TokenCountSchema,
+  llmOutputTokens: TokenCountSchema,
+});
 
 const TranscriptResponseSchema = ResponseBaseSchema.extend({
   mode: z.literal('transcript'),
@@ -76,7 +82,7 @@ const LlmResponseSchema = ResponseBaseSchema.extend({
   output: z.string(),
   models: z.object({ transcription: ModelIdSchema, llm: ModelIdSchema }),
   /** Summed over all LLM calls (a long translation is split into several). */
-  usage: z.object({ llmInputTokens: TokenCountSchema, llmOutputTokens: TokenCountSchema }),
+  usage: LlmUsageSchema,
 });
 
 /**

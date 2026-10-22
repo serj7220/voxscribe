@@ -29,6 +29,7 @@ const messages: Record<ApiRequestErrorCode, string> = {
   JOB_CANCELLED: 'The job was cancelled.',
   MEDIA_REJECTED:
     'The transcription service could not process this recording. Try another file or format.',
+  SUMMARY_NOT_AVAILABLE: 'A summary is not available for this result.',
   UPSTREAM_ERROR: 'The transcription service is having trouble. Please try again in a few minutes.',
   UPSTREAM_TIMEOUT: 'Transcription took too long. Try a shorter recording.',
   NOT_FOUND: 'Something went wrong. Please try again.',
