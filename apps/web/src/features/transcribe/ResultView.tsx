@@ -1,17 +1,11 @@
-import { getLanguage, type TranscribeResponse } from '@voxscribe/shared';
+import { getLanguage, getSummarySource, type TranscribeResponse } from '@voxscribe/shared';
 import { useEffect, useRef } from 'react';
 
 import { CopyButton } from './CopyButton';
+import { SummaryPanel } from './SummaryPanel';
+import { TextBlock } from './TextBlock';
 
 const outputTitle = { translation: 'Translation', summary: 'Summary' } as const;
-
-function TextBlock({ text }: { text: string }) {
-  return text === '' ? (
-    <p className="text-slate-500 italic">No speech detected.</p>
-  ) : (
-    <p className="leading-relaxed whitespace-pre-wrap">{text}</p>
-  );
-}
 
 /** "gpt-4o-transcribe · claude-sonnet-5 · 3.2 s · 1200 → 340 tokens" */
 function metaLine(result: TranscribeResponse): string {
@@ -27,14 +21,17 @@ function metaLine(result: TranscribeResponse): string {
 }
 
 export interface ResultViewProps {
+  /** The job the result belongs to — the summary is requested for it. */
+  jobId: string;
   result: TranscribeResponse;
 }
 
 /**
  * The output (translation or summary) first — that is what the user asked for; the transcript
  * goes into a collapsible section below it. In transcript mode the transcript is the output.
+ * A transcript or a translation can be summarized on top; a recording without speech can't.
  */
-export function ResultView({ result }: ResultViewProps) {
+export function ResultView({ jobId, result }: ResultViewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Move focus to the new content: keyboard and screen reader users land on the result
@@ -48,6 +45,7 @@ export function ResultView({ result }: ResultViewProps) {
       ? 'Transcript'
       : `${outputTitle[result.mode]} · ${getLanguage(result.targetLang).name}`;
   const mainText = result.mode === 'transcript' ? result.transcript : result.output;
+  const canSummarize = getSummarySource(result) !== undefined && result.transcript.trim() !== '';
 
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
@@ -58,6 +56,8 @@ export function ResultView({ result }: ResultViewProps) {
         <CopyButton text={mainText} what={result.mode} />
       </div>
       <TextBlock text={mainText} />
+
+      {canSummarize && <SummaryPanel jobId={jobId} />}
 
       {result.mode !== 'transcript' && (
         <details className="rounded-lg border border-slate-200 px-4 py-2">
