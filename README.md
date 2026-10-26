@@ -250,6 +250,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M1** Walking skeleton — audio upload → OpenAI transcript in the browser
 - [x] **M2** Languages & modes — translation and summary
 - [x] **M3** Video, async jobs, SSE progress
+- [x] **M3.1** Summarize a finished result
 - [ ] **M4** SSO & budget protection
 - [ ] **M5** First deploy + CD
 - [ ] **M6** Audit log & admin
