@@ -3,6 +3,7 @@ import { getSummarySource, type SourceLanguage, type SummaryResponse } from '@vo
 import { HttpError } from '../lib/http-error';
 import type { LlmProvider } from '../providers/llm';
 import { summarizeText } from '../services/summarize';
+import { detectLanguage } from '../text/detect-language';
 import { jobNotFoundError, type JobStore } from './job-store';
 
 export interface SummaryOutcome {
@@ -58,12 +59,15 @@ export function createJobSummarizer({
     signal: AbortSignal,
   ): Promise<CallResult> => {
     const startedAt = performance.now();
+    // `auto`: name the language ourselves when we can tell — an LLM told "the language of the
+    // transcript" once answered an English transcript in French. Otherwise it stays the LLM's call.
+    const summaryLang = lang === 'auto' ? (detectLanguage(text) ?? 'auto') : lang;
     const step = await summarizeText(
-      { text, ...(lang !== 'auto' && { targetLang: lang }), signal },
+      { text, ...(summaryLang !== 'auto' && { targetLang: summaryLang }), signal },
       { llmProvider, maxOutputTokens },
     );
     const response: SummaryResponse = {
-      lang,
+      lang: summaryLang,
       summary: step.text,
       model: llmProvider.model,
       usage: { llmInputTokens: step.usage.inputTokens, llmOutputTokens: step.usage.outputTokens },

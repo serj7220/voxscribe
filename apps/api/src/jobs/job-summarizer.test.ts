@@ -90,7 +90,7 @@ async function waitForCalls(count: number) {
 }
 
 describe('createJobSummarizer', () => {
-  it('summarizes a transcript of unknown language in its own language and keeps it', async () => {
+  it('leaves the language to the LLM when the transcript is too short to tell, and keeps the summary', async () => {
     const id = addCompletedJob();
 
     const pending = summarizer.summarize(id, noAbort());
@@ -111,6 +111,19 @@ describe('createJobSummarizer', () => {
       },
     });
     expect(store.get(id)?.summary).toEqual(outcome.response);
+  });
+
+  it('names the detected language of an `auto` transcript instead of leaving it to the LLM', async () => {
+    const text =
+      'At seven in the morning, Brian and Kawak get on the motorcycle. Kawak is not very happy, he does not know anything about motorcycles. The Indians watch them from the trees.';
+    const id = addCompletedJob({ ...transcriptResult, transcript: text });
+
+    const pending = summarizer.summarize(id, noAbort());
+    await waitForCalls(1);
+    llm.calls[0]?.resolve('A ride through the jungle.');
+
+    expect((await pending).response.lang).toBe('en');
+    expect(llm.calls[0]?.input.prompt).toContain('Target language: English (English).');
   });
 
   it('summarizes a transcript in the language chosen for the recording', async () => {
