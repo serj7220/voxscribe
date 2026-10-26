@@ -35,6 +35,11 @@ export function getSummarySource(result: TranscribeResponse): SummarySource | un
  * request gets the same body — the usage and the time of the call that made it.
  */
 export const SummaryResponseSchema = z.object({
+  /**
+   * The language of the summary. For an `auto` source the server detects the transcript's
+   * language; `auto` here means it couldn't tell (a short text, or a language we don't support)
+   * and the summary follows the recording's language.
+   */
   lang: SourceLanguageSchema,
   /** Empty when the recording contains no speech (no LLM call is made then). */
   summary: z.string(),
