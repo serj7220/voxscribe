@@ -74,3 +74,32 @@ rather than `p-limit`: one function is not worth a dependency.
   set is a follow-up.
 - Related rename: the provider-neutral abort error from ADR-0002 (`TranscriptionAbortedError`) is now
   `ProviderAbortedError` in `apps/api/src/providers/errors.ts`, since aborting cancels LLM calls too.
+
+## Addendum (2026-10-22): summarizing a finished result
+
+After M3 a transcript or a translation can be summarized afterwards ("Summarize" on the result,
+`POST /api/jobs/:id/summary`, spec `docs/milestones/M3.1-summarize-result.md`).
+
+- **The server summarizes the transcript kept in the job's result; the request has no body.** An
+  endpoint that summarized posted text would be a free Claude proxy for anyone who can reach it.
+- **Always the original transcript**, in the source language for a transcript and in the target
+  language for a translation (`getSummarySource` in `@voxscribe/shared`, one rule for both sides).
+  Summarizing the translation would cost the same and add its errors on top.
+- **For `sourceLang: 'auto'` the server detects the transcript's language** (`franc-min`, trigram
+  statistics: offline, deterministic, ~690k weekly downloads, MIT) and passes it as a normal target
+  language. Found in the real run: told to "write in the language of the transcript", Claude summarized
+  an English transcript in French. A model can't be relied on for that rule; a detector can. Only our
+  7 languages count, and one of them must score within 5% of the best match — close relatives share
+  trigrams (a short Russian text can score Bulgarian first), while an unsupported language (Italian,
+  Portuguese) must not be forced onto the nearest of ours.
+- **`summarize@2`** keeps a variant without a target language ("write in the language of the
+  transcript") for what the detector can't tell: texts under 100 characters and languages we don't
+  support. The target-language variant is unchanged.
+- **A synchronous request, not a job**: one call of ~10 s has no stages to show; a queue slot and an
+  SSE stream would add complexity for nothing visible.
+- **At most one paid call per job**: the summary is kept in the job until its TTL (not in the
+  snapshot), and requests that arrive while the call runs wait for the same call. The call is aborted
+  only when the last waiting client goes away; a failed or aborted call keeps nothing, so the next
+  request retries.
+- Consequences: the endpoint is open like the rest of the API until M4 adds owner checks and budgets;
+  summary calls don't take a job slot, so they are not limited by `MAX_CONCURRENT_JOBS`.

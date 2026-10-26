@@ -18,6 +18,9 @@ Upload a video or audio file — get a transcript, a translation or a summary in
   | **Translation** | The full text in the target language                          | + Claude, one call per chunk |
   | **Summary**     | A 1–2 sentence gist and 3–7 key points in the target language | + Claude, one call           |
 
+- **Summarize a finished result**: a transcript or a translation can be summarized afterwards with
+  one click — one Claude call over the transcript the server already has, no new upload. A
+  transcript is summarized in its own language, a translation in the target language.
 - Languages: English, Russian, Ukrainian, Spanish, German, French, Polish. The spoken language can be
   picked explicitly (passed to the speech model for better accuracy) or detected automatically.
 - **Audio is extracted in the browser** (ffmpeg.wasm, lazy-loaded and self-hosted): a long video
@@ -148,13 +151,14 @@ variable. Why providers sit behind an interface:
 
 ### API
 
-| Method & path              | Does                                                        | Success             |
-| -------------------------- | ----------------------------------------------------------- | ------------------- |
-| `GET /api/health`          | Liveness and version                                        | `200`               |
-| `POST /api/jobs`           | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`     |
-| `GET /api/jobs/:id`        | Current state of the job (`JobSnapshot`)                    | `200`               |
-| `GET /api/jobs/:id/events` | Live events: `snapshot` first, then stages, then the result | `text/event-stream` |
-| `DELETE /api/jobs/:id`     | Cancel the job (a finished job stays as it is)              | `204`               |
+| Method & path                | Does                                                        | Success               |
+| ---------------------------- | ----------------------------------------------------------- | --------------------- |
+| `GET /api/health`            | Liveness and version                                        | `200`                 |
+| `POST /api/jobs`             | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`       |
+| `GET /api/jobs/:id`          | Current state of the job (`JobSnapshot`)                    | `200`                 |
+| `GET /api/jobs/:id/events`   | Live events: `snapshot` first, then stages, then the result | `text/event-stream`   |
+| `DELETE /api/jobs/:id`       | Cancel the job (a finished job stays as it is)              | `204`                 |
+| `POST /api/jobs/:id/summary` | Summarize a finished transcript or translation (no body)    | `200 SummaryResponse` |
 
 `POST /api/jobs` takes multipart form data: `file`, plus the optional text fields `sourceLang` (a
 language code or `auto`, default `auto`), `mode` (`transcript` | `translation` | `summary`, default
@@ -172,6 +176,17 @@ curl -N http://localhost:5173/api/jobs/<jobId>/events
 # data: {"type":"stage","stage":"transcribing"}
 # data: {"type":"stage","stage":"summarizing"}
 # data: {"type":"completed","result":{…}}
+```
+
+`POST /api/jobs/:id/summary` has no body: the server summarizes the transcript it keeps in the
+job's result — in the source language for a transcript (`auto` → the language of the recording),
+in the target language for a translation. The summary is kept with the job until it expires, so
+asking again answers at once without a new Claude call. `409 SUMMARY_NOT_AVAILABLE` while the job
+is running or when its result already is a summary; `404 JOB_NOT_FOUND` after it has expired.
+
+```sh
+curl -X POST http://localhost:5173/api/jobs/<jobId>/summary
+# → {"lang":"ru","summary":"…","model":"claude-sonnet-5","usage":{…},"processingMs":…}
 ```
 
 Errors use one shape, `{ error: { code, message, requestId } }`. Problems with the request (invalid
