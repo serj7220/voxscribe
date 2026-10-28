@@ -15,21 +15,33 @@ import {
 import { createParser } from 'eventsource-parser';
 import { pino } from 'pino';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../app';
 import type { Jobs, JobsOptions } from '../jobs';
 import type { LlmProvider } from '../providers/llm';
 import { createFakeLlmProvider } from '../providers/llm/fake';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
-import { createTestAuth, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import {
+  ADA,
+  createTestAuth,
+  createTestQuota,
+  sessionCookie,
+  TEST_APP_ORIGIN,
+} from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 
 const AUDIO = Buffer.from('fake mp3 bytes');
 const MP3 = { filename: 'talk.mp3', contentType: 'audio/mpeg' };
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
+/** Ada's session: every jobs route needs a signed-in, allowed user. */
+let adaCookie: string;
 let baseDir: string;
+
+beforeAll(async () => {
+  adaCookie = await sessionCookie(ADA);
+});
 let jobs: Jobs;
 let server: Server | undefined;
 
@@ -55,19 +67,24 @@ function createTestApp(jobOptions: Partial<JobsOptions> = {}, appJobs?: Jobs) {
     version: 'test',
     auth: createTestAuth(),
     jobs: appJobs ?? jobs,
+    quota: createTestQuota(),
     tempDir: baseDir,
     maxUploadBytes: 1024,
     sseHeartbeatMs: 20,
   });
 }
 
-/** State-changing requests as the browser sends them: from our origin (see `originCheck`). */
+/** Requests as Ada's browser sends them: with her session, and from our origin (`originCheck`). */
+function get(app: ReturnType<typeof createTestApp>, url: string) {
+  return request(app).get(url).set('Cookie', adaCookie);
+}
+
 function post(app: ReturnType<typeof createTestApp>, url: string) {
-  return request(app).post(url).set('Origin', TEST_APP_ORIGIN);
+  return request(app).post(url).set('Origin', TEST_APP_ORIGIN).set('Cookie', adaCookie);
 }
 
 function del(app: ReturnType<typeof createTestApp>, url: string) {
-  return request(app).delete(url).set('Origin', TEST_APP_ORIGIN);
+  return request(app).delete(url).set('Origin', TEST_APP_ORIGIN).set('Cookie', adaCookie);
 }
 
 /** The per-job temp dirs currently on disk. */
@@ -97,7 +114,7 @@ async function listen(app: ReturnType<typeof createTestApp>): Promise<string> {
 
 /** Reads an SSE stream until the server ends it; every event must match the shared schema. */
 async function readEvents(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, signal ? { signal } : {});
+  const response = await fetch(url, { headers: { Cookie: adaCookie }, ...(signal && { signal }) });
   const events: JobEvent[] = [];
   const comments: string[] = [];
   const parser = createParser({
@@ -201,7 +218,7 @@ describe('GET /api/jobs/:id', () => {
     const jobId = await createJob(app);
 
     await vi.waitFor(async () => {
-      const response = await request(app).get(`/api/jobs/${jobId}`).expect(200);
+      const response = await get(app, `/api/jobs/${jobId}`).expect(200);
       expect(JobSnapshotSchema.parse(response.body)).toMatchObject({
         id: jobId,
         status: 'completed',
@@ -213,7 +230,7 @@ describe('GET /api/jobs/:id', () => {
   it.each([UNKNOWN_ID, 'not-a-uuid'])('answers 404 JOB_NOT_FOUND for %s', async (id) => {
     const app = createTestApp();
 
-    const response = await request(app).get(`/api/jobs/${id}`).expect(404);
+    const response = await get(app, `/api/jobs/${id}`).expect(404);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_NOT_FOUND');
   });
@@ -352,7 +369,7 @@ describe('GET /api/jobs/:id/events', () => {
   it('answers 404 JSON for an unknown job', async () => {
     const app = createTestApp();
 
-    const response = await request(app).get(`/api/jobs/${UNKNOWN_ID}/events`).expect(404);
+    const response = await get(app, `/api/jobs/${UNKNOWN_ID}/events`).expect(404);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_NOT_FOUND');
   });
@@ -459,7 +476,7 @@ describe('POST /api/jobs/:id/summary', () => {
 
     const pending = fetch(`${baseUrl}/api/jobs/${jobId}/summary`, {
       method: 'POST',
-      headers: { Origin: TEST_APP_ORIGIN },
+      headers: { Origin: TEST_APP_ORIGIN, Cookie: adaCookie },
       signal: controller.signal,
     });
     await vi.waitFor(() => {

@@ -8,6 +8,7 @@ import {
 import { type Request, type Response, Router } from 'express';
 import * as client from 'openid-client';
 
+import type { QuotaTracker } from '../budget/quota';
 import { type AccessLists, resolveAccess } from './access';
 import type { AuthProvider, Identity } from './providers';
 import { safeReturnTo } from './return-to';
@@ -26,6 +27,8 @@ export interface AuthRouterOptions {
   appOrigin: string;
   /** Lists the dev login among the providers (`AUTH_MODE=dev`). */
   devLogin: boolean;
+  /** Today's minutes in `GET /api/me`. */
+  quota: QuotaTracker;
 }
 
 /** Why a sign-in failed — for the log only; the browser always gets `AUTH_FAILED`. */
@@ -44,6 +47,7 @@ export function createAuthRouter({
   access,
   appOrigin,
   devLogin,
+  quota,
 }: AuthRouterOptions): Router {
   const router = Router();
   const byId = new Map(providers.map((provider) => [provider.id as string, provider]));
@@ -162,9 +166,14 @@ export function createAuthRouter({
     res.status(204).end();
   });
 
-  // Never a 401: "who am I?" has an answer for everyone, possibly "nobody".
+  // Never a 401: "who am I?" has an answer for everyone, possibly "nobody". The quota only for
+  // someone who may use it.
   router.get('/me', (req, res) => {
-    const body: MeResponse = MeResponseSchema.parse({ user: req.user ?? null });
+    const { user } = req;
+    const body: MeResponse = MeResponseSchema.parse({
+      user: user ?? null,
+      ...(user?.allowed && { quota: quota.quotaOf(user) }),
+    });
     res.json(body);
   });
 

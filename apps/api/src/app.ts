@@ -9,12 +9,14 @@ import type { AuthProvider } from './auth/providers';
 import { createAuthRouter } from './auth/routes';
 import type { Sessions } from './auth/session';
 import type { LoginTransactions } from './auth/transaction';
+import type { QuotaTracker } from './budget/quota';
 import type { Jobs } from './jobs';
 import { serializeRequest, serializeResponse } from './lib/log-serializers';
 import { loadUser } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { originCheck } from './middleware/origin-check';
+import { createRateLimits, type RateLimitsOptions } from './middleware/rate-limits';
 import { getRequestId, requestId } from './middleware/request-id';
 import { createHealthRouter } from './routes/health';
 import { createJobsRouter } from './routes/jobs';
@@ -40,6 +42,17 @@ export interface AppOptions {
    * the caller, which also shuts them down.
    */
   jobs: Jobs;
+  /** Daily minutes per user and for everyone (`createQuotaTracker`). */
+  quota: QuotaTracker;
+  /** Defaults to `DEFAULT_RATE_LIMITS`; tests lower them to reach a 429. */
+  rateLimits?: RateLimitsOptions;
+  /**
+   * Express `trust proxy` (`TRUST_PROXY`). Behind Caddy/Cloudflare (M5) the TCP peer is the proxy,
+   * so without it `req.ip` — and every per-IP rate limit — would be the proxy for all users. With
+   * it, Express reads the client from `X-Forwarded-For`, but only as far as the trusted hops go:
+   * trusting it blindly would let any client pick its own IP and dodge the limits.
+   */
+  trustProxy?: boolean | number | string;
   /** Upload size limit of `POST /api/jobs`; tests lower it to check the 413 path. */
   maxUploadBytes?: number;
   /** Parent of the per-job temp dirs (`TEMP_DIR`). */
@@ -58,12 +71,17 @@ export function createApp({
   version,
   auth,
   jobs,
+  quota,
+  rateLimits,
+  trustProxy = false,
   maxUploadBytes = MAX_SERVER_UPLOAD_BYTES,
   tempDir,
   sseHeartbeatMs,
 }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
+  const limits = createRateLimits(rateLimits);
 
   app.use(requestId);
   app.use(
@@ -76,6 +94,8 @@ export function createApp({
 
   // For every route, before any of them runs: no route can forget the CSRF check, and every
   // handler (and guard) sees `req.user`.
+  app.use('/api', limits.api);
+  app.use('/api/auth', limits.auth);
   app.use('/api', originCheck(auth.appOrigin));
   app.use('/api', loadUser(auth.sessions, auth.access));
 
@@ -89,6 +109,7 @@ export function createApp({
       access: auth.access,
       appOrigin: auth.appOrigin,
       devLogin: auth.mode === 'dev',
+      quota,
     }),
   );
   if (auth.mode === 'dev') {
@@ -98,6 +119,8 @@ export function createApp({
     '/api',
     createJobsRouter({
       ...jobs,
+      quota,
+      createJobLimit: limits.createJob,
       maxUploadBytes,
       ...(tempDir !== undefined && { tempDir }),
       ...(sseHeartbeatMs !== undefined && { heartbeatMs: sseHeartbeatMs }),

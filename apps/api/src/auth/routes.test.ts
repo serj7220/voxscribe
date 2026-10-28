@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type AuthOptions, createApp } from '../app';
 import { createLogger } from '../lib/logger';
-import { createTestAuth, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 import type { AuthProvider, Identity } from './providers';
 
@@ -63,6 +63,7 @@ function createTestApp(auth: Partial<AuthOptions> = {}) {
     version: 'test',
     auth: createTestAuth({ providers: [createFakeProvider()], ...auth }),
     jobs: createTestJobs(),
+    quota: createTestQuota(),
   });
   return { app, log: () => lines.join('') };
 }
@@ -315,6 +316,29 @@ describe('GET /api/me', () => {
     const { app } = createTestApp();
 
     expect(await me(app)).toEqual({ user: null });
+  });
+
+  it.each([
+    ['an allowed user', { allowedEmails: ['ada@example.com'] }, { dailyLimitMin: 1000 }],
+    [
+      'an admin, without a personal limit',
+      { adminEmails: ['ada@example.com'] },
+      { dailyLimitMin: null },
+    ],
+  ])('includes today’s minutes for %s', async (_case, lists, expected) => {
+    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [], ...lists };
+    const { app } = createTestApp({ access });
+    const { session } = await signIn(app);
+
+    expect((await me(app, session)).quota).toMatchObject({ ...expected, usedTodayMin: 0 });
+  });
+
+  it('includes no minutes for a user who is not allowed', async () => {
+    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [] };
+    const { app } = createTestApp({ access });
+    const { session } = await signIn(app);
+
+    expect(await me(app, session)).not.toHaveProperty('quota');
   });
 
   it('applies the current allowlist, not the one the session was issued under', async () => {

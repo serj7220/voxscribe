@@ -8,11 +8,12 @@ import type {
   TranscribeResponse,
 } from '@voxscribe/shared';
 
+import type { JobBudget } from '../budget/quota';
 import type { UploadedFile } from '../services/prepare-audio';
 
 /** A job as the server keeps it: the public snapshot plus fields the client never sees. */
 export interface Job extends JobSnapshot {
-  /** Who may read and cancel the job. Filled from the session in M4 (SSO); unused until then. */
+  /** The user who created it — the only one who may read, stream, cancel or summarize it. */
   ownerId?: string;
   /** The request that created the job: logged with the job and echoed in its `error`. */
   requestId?: string;
@@ -33,6 +34,11 @@ export interface JobInput {
   file: UploadedFile;
   options: TranscribeOptions;
   ownerId?: string;
+  /**
+   * The owner's daily minutes; the pipeline reserves the recording's length before transcribing.
+   * Always set by `POST /api/jobs`; optional so the runner can be tested on its own.
+   */
+  budget?: JobBudget;
   requestId?: string;
 }
 

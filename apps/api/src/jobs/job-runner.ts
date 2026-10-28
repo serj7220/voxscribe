@@ -156,6 +156,7 @@ export function createJobRunner({
         mode: options.mode,
         sourceLang: options.sourceLang,
         targetLang: options.targetLang,
+        ...(job.input.ownerId !== undefined && { ownerId: job.input.ownerId }),
         sizeBytes: file.sizeBytes,
         mimeType: file.mimeType,
         queuedMs: Math.round((job.startedAt ?? nowMs) - job.submittedAt),
