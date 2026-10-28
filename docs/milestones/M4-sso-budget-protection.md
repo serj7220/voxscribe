@@ -225,7 +225,16 @@ _(Claude Code: add ideas here instead of implementing them.)_
   logger — pino-http logged the sealed session cookie, a bearer credential (M0 follow-up). **[template]**
 - Phase 2 (done, beyond the spec): `jsonBody()` maps body-parser errors to 400/413 `BAD_REQUEST`
   instead of a 500. **[template]**
-- Phase 3 decision: role/allowed are stored in the cookie at sign-in, so removing someone from the
-  allowlist only takes effect when their session expires (up to `SESSION_TTL_HOURS`). Alternative:
-  recompute them from the current lists in `loadUser` on every request (cheap; takes effect on the
-  next restart, since the lists come from env).
+- Phase 3 (decided, done): role/allowed are **recomputed from the current lists in `loadUser` on
+  every request** — removing someone from the allowlist takes effect on the next restart, not when
+  their session expires. The cookie still carries them (the `User` shape), but they aren't trusted.
+- Phase 3 (done, beyond the spec): the pino-http request line drops the query of `/api/auth/*`
+  (`url`, `query`, `Location`) — it carried the one-time `code`, `state` and `nonce`. **[template]**
+- Phase 3: Microsoft email verification = `xms_edov: true` only (Microsoft documents `email` as
+  "not guaranteed to be correct"; nOAuth). Needs the optional claims `email` + `xms_edov` in the app
+  registration. **Check in the Phase 7 real run** whether personal Microsoft accounts get
+  `xms_edov`; if not, decide (e.g. trust the consumer tenant `9188040d-…` explicitly) and record it.
+- Phase 3: one sign-in transaction per browser — starting a second sign-in in another tab makes the
+  first one fail with `AUTH_FAILED` (its state no longer matches). Acceptable; noted for the ADR.
+- Phase 3: discovery is lazy (first sign-in) and retried after a failure; the server starts even if
+  a provider is down. A provider with half its credentials set fails the env check at startup.

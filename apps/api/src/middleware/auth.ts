@@ -1,6 +1,7 @@
 import type { User } from '@voxscribe/shared';
 import type { RequestHandler } from 'express';
 
+import { type AccessLists, resolveAccess } from '../auth/access';
 import type { Sessions } from '../auth/session';
 import { HttpError } from '../lib/http-error';
 
@@ -15,12 +16,18 @@ declare global {
   }
 }
 
-/** Reads the session cookie into `req.user`. Never rejects: the `require*` guards do that. */
-export function loadUser(sessions: Sessions): RequestHandler {
+/**
+ * Reads the session cookie into `req.user`. Never rejects: the `require*` guards do that.
+ *
+ * Role and access are recomputed from the current lists on every request instead of trusting
+ * what the cookie was issued with: removing someone from `ALLOWED_EMAILS` (and restarting) locks
+ * them out at once, not when their session expires days later. Cheap — a few array lookups.
+ */
+export function loadUser(sessions: Sessions, access: AccessLists): RequestHandler {
   return async (req, res, next) => {
     const user = await sessions.read(req, res, req.log);
     if (user) {
-      req.user = user;
+      req.user = { ...user, ...resolveAccess(user.email, access) };
     }
     next();
   };

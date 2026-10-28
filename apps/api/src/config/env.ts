@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 const positiveInt = z.coerce.number().int().positive();
 
-/** `a@x.com, B@y.com` → `['a@x.com', 'b@y.com']`; unset or empty → `[]`. */
+/** Unset or empty (`KEY=` copied from .env.example) → `undefined`. */
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value === '' ? undefined : value));
+
+/** `a@x.com, B@y.com` →`['a@x.com', 'b@y.com']`; unset or empty → `[]`. */
 const lowercaseList = z
   .string()
   .default('')
@@ -69,10 +75,7 @@ export const EnvSchema = z
     FFMPEG_PATH: z.string().min(1).default('ffmpeg'),
     FFPROBE_PATH: z.string().min(1).default('ffprobe'),
     // Parent of the per-job temp dirs; the OS temp dir when unset (or empty).
-    TEMP_DIR: z
-      .string()
-      .optional()
-      .transform((value) => (value === '' ? undefined : value)),
+    TEMP_DIR: optionalString,
     // Simulated latency of every fake provider call, so job stages are visible in a local run.
     FAKE_DELAY_MS: z.coerce.number().int().nonnegative().default(0),
     MAX_CONCURRENT_JOBS: positiveInt.default(2),
@@ -95,13 +98,53 @@ export const EnvSchema = z
     ),
     // Admins are always allowed, whether or not they are on the lists above.
     ADMIN_EMAILS: lowercaseList,
+    // Sign-in providers: each one is on when both its client id and secret are set.
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
+    GITHUB_CLIENT_ID: optionalString,
+    GITHUB_CLIENT_SECRET: optionalString,
+    MICROSOFT_CLIENT_ID: optionalString,
+    MICROSOFT_CLIENT_SECRET: optionalString,
+    // Which Microsoft accounts may sign in: `common` (work, school and personal), `organizations`,
+    // `consumers`, or one tenant's id or domain.
+    MICROSOFT_TENANT: z
+      .string()
+      .regex(/^[\w.-]+$/, 'A tenant id, a domain, or common / organizations / consumers.')
+      .default('common'),
   })
   // Reshape into unions on the provider variables: after checking `=== 'openai'`, TypeScript
   // knows OPENAI_API_KEY is a string, so consumers need no second runtime check.
   .transform(
-    ({ TRANSCRIPTION_PROVIDER, OPENAI_API_KEY, LLM_PROVIDER, ANTHROPIC_API_KEY, ...rest }, ctx) => {
+    (
+      {
+        TRANSCRIPTION_PROVIDER,
+        OPENAI_API_KEY,
+        LLM_PROVIDER,
+        ANTHROPIC_API_KEY,
+        GOOGLE_CLIENT_ID,
+        GOOGLE_CLIENT_SECRET,
+        GITHUB_CLIENT_ID,
+        GITHUB_CLIENT_SECRET,
+        MICROSOFT_CLIENT_ID,
+        MICROSOFT_CLIENT_SECRET,
+        MICROSOFT_TENANT,
+        ...rest
+      },
+      ctx,
+    ) => {
+      // Half a pair is a typo, not "provider off": fail rather than silently hide its button.
+      const google = clientPair(ctx, 'GOOGLE', GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
+      const github = clientPair(ctx, 'GITHUB', GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET);
+      const microsoft = clientPair(ctx, 'MICROSOFT', MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET);
+      const AUTH_PROVIDERS: AuthProvidersConfig = {
+        ...(google && { google }),
+        ...(github && { github }),
+        ...(microsoft && { microsoft: { ...microsoft, tenant: MICROSOFT_TENANT } }),
+      };
+      const providersValid = google !== null && github !== null && microsoft !== null;
+
       // Production safety, reported together with the missing keys below.
-      let productionSafe = true;
+      let productionSafe = providersValid;
       if (rest.NODE_ENV === 'production') {
         if (rest.AUTH_MODE === 'dev') {
           productionSafe = false;
@@ -145,11 +188,45 @@ export const EnvSchema = z
       if (!transcription || !llm || !productionSafe) {
         return z.NEVER;
       }
-      return { ...rest, ...transcription, ...llm };
+      return { ...rest, AUTH_PROVIDERS, ...transcription, ...llm };
     },
   );
 
 export type Env = z.output<typeof EnvSchema>;
+
+export interface OAuthClientConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+/** The sign-in providers this server has credentials for; a missing key = provider off. */
+export interface AuthProvidersConfig {
+  google?: OAuthClientConfig;
+  github?: OAuthClientConfig;
+  microsoft?: OAuthClientConfig & { tenant: string };
+}
+
+/** Both set → the pair; neither → `undefined` (off); only one → an issue and `null`. */
+function clientPair(
+  ctx: z.RefinementCtx,
+  prefix: string,
+  clientId: string | undefined,
+  clientSecret: string | undefined,
+): OAuthClientConfig | undefined | null {
+  if (clientId && clientSecret) {
+    return { clientId, clientSecret };
+  }
+  if (!clientId && !clientSecret) {
+    return undefined;
+  }
+  const missing = clientId ? `${prefix}_CLIENT_SECRET` : `${prefix}_CLIENT_ID`;
+  ctx.addIssue({
+    code: 'custom',
+    path: [missing],
+    message: `Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither to turn the provider off.`,
+  });
+  return null;
+}
 
 function addMissingKeyIssue(
   ctx: z.RefinementCtx,

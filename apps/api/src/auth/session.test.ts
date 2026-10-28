@@ -90,10 +90,18 @@ describe('session cookie', () => {
   it('holds no readable user data', async () => {
     const { app } = createSessionApp();
 
-    const cookie = await signIn(app);
+    const value = toCookieHeader(await signIn(app)).slice('vx_session='.length);
 
-    expect(cookie).not.toContain('ada');
-    expect(cookie).not.toContain('github');
+    // A seal is `*`-separated base64url parts; decoded, none may reveal the user (a short
+    // substring check on the raw value would flake: random ciphertext can contain "ada").
+    const decoded = decodeURIComponent(value)
+      .split('*')
+      .map((part) => Buffer.from(part, 'base64url').toString('latin1'))
+      .join('\n');
+    for (const secret of ['ada@example.com', 'Ada Lovelace', 'github:12345']) {
+      expect(value).not.toContain(secret);
+      expect(decoded).not.toContain(secret);
+    }
   });
 });
 

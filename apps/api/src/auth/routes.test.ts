@@ -1,0 +1,331 @@
+import { Writable } from 'node:stream';
+
+import { AuthProvidersResponseSchema, MeResponseSchema } from '@voxscribe/shared';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+
+import { type AuthOptions, createApp } from '../app';
+import { createLogger } from '../lib/logger';
+import { createTestAuth, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import { createTestJobs } from '../test/create-test-jobs';
+import type { AuthProvider, Identity } from './providers';
+
+const CODE = 'one-time-code-from-the-provider';
+
+/**
+ * Behaves like a provider without the network: the authorization URL carries what it was given,
+ * and the callback checks the state the way openid-client does.
+ */
+function createFakeProvider(identity: Partial<Identity> = {}, { unavailable = false } = {}) {
+  const provider: AuthProvider = {
+    id: 'github',
+    label: 'GitHub',
+    createAuthorizationUrl({ state, nonce, codeChallenge }) {
+      if (unavailable) {
+        return Promise.reject(new Error('discovery failed'));
+      }
+      const url = new URL('https://idp.example.com/authorize');
+      url.search = new URLSearchParams({ state, nonce, code_challenge: codeChallenge }).toString();
+      return Promise.resolve(url);
+    },
+    handleCallback(currentUrl, checks) {
+      const error = currentUrl.searchParams.get('error');
+      if (error !== null) {
+        return Promise.reject(Object.assign(new Error('authorization error'), { error }));
+      }
+      if (currentUrl.searchParams.get('state') !== checks.state) {
+        return Promise.reject(new Error('state mismatch'));
+      }
+      return Promise.resolve({
+        provider: 'github',
+        subject: '583231',
+        email: 'Ada@Example.com',
+        emailVerified: true,
+        name: 'Ada Lovelace',
+        avatarUrl: 'https://avatars.example.com/u/583231',
+        ...identity,
+      });
+    },
+  };
+  return provider;
+}
+
+function createTestApp(auth: Partial<AuthOptions> = {}) {
+  const lines: string[] = [];
+  const destination = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString());
+      callback();
+    },
+  });
+  const app = createApp({
+    logger: createLogger({ level: 'info', pretty: false, destination }),
+    version: 'test',
+    auth: createTestAuth({ providers: [createFakeProvider()], ...auth }),
+    jobs: createTestJobs(),
+  });
+  return { app, log: () => lines.join('') };
+}
+
+type TestApp = ReturnType<typeof createTestApp>['app'];
+
+function cookieValue(setCookies: string[] | undefined, name: string): string | undefined {
+  const header = setCookies?.find((cookie) => cookie.startsWith(`${name}=`));
+  return header?.split(';')[0];
+}
+
+/** Starts a sign-in: the transaction cookie and the provider's state. */
+async function startLogin(app: TestApp, query = '') {
+  const response = await request(app).get(`/api/auth/login/github${query}`).expect(302);
+  const location = new URL(response.get('Location') ?? '');
+  const transaction = cookieValue(response.get('Set-Cookie'), 'vx_login');
+  return { response, location, transaction, state: location.searchParams.get('state') ?? '' };
+}
+
+/** The provider's redirect back, with the browser's transaction cookie. */
+function callback(app: TestApp, query: Record<string, string>, transaction: string | undefined) {
+  const req = request(app).get(
+    `/api/auth/callback/github?${new URLSearchParams(query).toString()}`,
+  );
+  return transaction === undefined ? req : req.set('Cookie', transaction);
+}
+
+async function signIn(app: TestApp, query = '') {
+  const { state, transaction } = await startLogin(app, query);
+  const response = await callback(app, { code: CODE, state }, transaction).expect(302);
+  return { response, session: cookieValue(response.get('Set-Cookie'), 'vx_session') };
+}
+
+async function me(app: TestApp, session?: string) {
+  const req = request(app).get('/api/me');
+  const response = await (session === undefined ? req : req.set('Cookie', session)).expect(200);
+  return MeResponseSchema.parse(response.body);
+}
+
+describe('GET /api/auth/providers', () => {
+  it('lists the configured providers and the dev login in dev mode', async () => {
+    const { app } = createTestApp();
+
+    const response = await request(app).get('/api/auth/providers').expect(200);
+
+    expect(AuthProvidersResponseSchema.parse(response.body).providers).toEqual([
+      { id: 'github', label: 'GitHub' },
+      { id: 'dev', label: 'Dev login' },
+    ]);
+  });
+
+  it('lists no dev login in OIDC mode', async () => {
+    const { app } = createTestApp({ mode: 'oidc' });
+
+    const response = await request(app).get('/api/auth/providers').expect(200);
+
+    expect(AuthProvidersResponseSchema.parse(response.body).providers).toEqual([
+      { id: 'github', label: 'GitHub' },
+    ]);
+  });
+});
+
+describe('GET /api/auth/login/:provider', () => {
+  it('redirects to the provider with state, nonce and an S256 PKCE challenge', async () => {
+    const { app } = createTestApp();
+
+    const { location, response } = await startLogin(app);
+
+    expect(location.origin).toBe('https://idp.example.com');
+    expect(location.searchParams.get('state')).toMatch(/^[\w-]{20,}$/);
+    expect(location.searchParams.get('nonce')).toMatch(/^[\w-]{20,}$/);
+    // base64url of a SHA-256 digest: 43 characters.
+    expect(location.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
+    const header = response.get('Set-Cookie')?.find((cookie) => cookie.startsWith('vx_login='));
+    expect(header).toMatch(/HttpOnly/i);
+    expect(header).toMatch(/SameSite=Lax/i);
+    expect(header).toMatch(/Max-Age=540/i);
+  });
+
+  it('starts a new state for every sign-in', async () => {
+    const { app } = createTestApp();
+
+    const first = await startLogin(app);
+    const second = await startLogin(app);
+
+    expect(first.state).not.toBe(second.state);
+  });
+
+  it('sends an unknown provider back to the login page', async () => {
+    const { app } = createTestApp();
+
+    const response = await request(app).get('/api/auth/login/facebook').expect(302);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+  });
+
+  it('sends the user back to the login page when the provider is unreachable', async () => {
+    const { app } = createTestApp({ providers: [createFakeProvider({}, { unavailable: true })] });
+
+    const response = await request(app).get('/api/auth/login/github').expect(302);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+    expect(cookieValue(response.get('Set-Cookie'), 'vx_login')).toBeUndefined();
+  });
+});
+
+describe('GET /api/auth/callback/:provider', () => {
+  it('signs the user in and returns to the page they came from', async () => {
+    const { app } = createTestApp();
+
+    const { response, session } = await signIn(app, '?returnTo=%2Fjobs%3Ftab%3Dresult');
+
+    expect(response.get('Location')).toBe('/jobs?tab=result');
+    expect(session).toBeDefined();
+    // The transaction is used up.
+    expect(response.get('Set-Cookie')).toContainEqual(
+      expect.stringMatching(/^vx_login=;.*Max-Age=0/i),
+    );
+    expect((await me(app, session)).user).toEqual({
+      id: 'github:583231',
+      provider: 'github',
+      email: 'ada@example.com',
+      name: 'Ada Lovelace',
+      avatarUrl: 'https://avatars.example.com/u/583231',
+      role: 'user',
+      allowed: true,
+    });
+  });
+
+  it.each(['//evil.com', 'https://evil.com/', '/\\evil.com'])(
+    'returns to / instead of %s',
+    async (returnTo) => {
+      const { app } = createTestApp();
+
+      const { response } = await signIn(app, `?returnTo=${encodeURIComponent(returnTo)}`);
+
+      expect(response.get('Location')).toBe('/');
+    },
+  );
+
+  it.each([
+    ['a wrong state', (state: string) => ({ code: CODE, state: `${state}x` })],
+    ['the user denied consent', (state: string) => ({ error: 'access_denied', state })],
+  ])('refuses %s without a session', async (_case, query) => {
+    const { app } = createTestApp();
+    const { state, transaction } = await startLogin(app);
+
+    const response = await callback(app, query(state), transaction).expect(302);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+    expect(cookieValue(response.get('Set-Cookie'), 'vx_session')).toBeUndefined();
+  });
+
+  it('refuses a callback without a sign-in in progress', async () => {
+    const { app } = createTestApp();
+    const { state } = await startLogin(app);
+
+    const response = await callback(app, { code: CODE, state }, undefined).expect(302);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+  });
+
+  it('refuses a callback to another provider than the sign-in started with', async () => {
+    const google = { ...createFakeProvider(), id: 'google' as const, label: 'Google' };
+    const { app } = createTestApp({ providers: [createFakeProvider(), google] });
+    const { state, transaction } = await startLogin(app);
+
+    const response = await request(app)
+      .get(`/api/auth/callback/google?code=${CODE}&state=${state}`)
+      .set('Cookie', transaction ?? '')
+      .expect(302);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+  });
+
+  it.each([
+    ['unverified', { emailVerified: false }],
+    ['missing', { email: '' }],
+  ])('refuses an account whose email is %s', async (_case, identity) => {
+    const { app } = createTestApp({ providers: [createFakeProvider(identity)] });
+
+    const { response, session } = await signIn(app);
+
+    expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
+    expect(session).toBeUndefined();
+  });
+
+  it.each([
+    ['an allowed email', { allowedEmails: ['ada@example.com'] }, { role: 'user', allowed: true }],
+    [
+      'an allowed domain',
+      { allowedEmailDomains: ['example.com'] },
+      { role: 'user', allowed: true },
+    ],
+    ['an admin', { adminEmails: ['ada@example.com'] }, { role: 'admin', allowed: true }],
+    ['someone not on the lists', {}, { role: 'user', allowed: false }],
+  ])('signs in %s', async (_case, lists, expected) => {
+    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [], ...lists };
+    const { app } = createTestApp({ access });
+
+    const { response, session } = await signIn(app, '?returnTo=%2Fjobs');
+
+    // Not allowed still ends signed in, on the page they asked for: the SPA explains.
+    expect(response.get('Location')).toBe('/jobs');
+    expect((await me(app, session)).user).toMatchObject(expected);
+  });
+
+  it('logs the sign-in without the code, the state or the cookies', async () => {
+    const { app, log } = createTestApp();
+    const { state } = await startLogin(app);
+
+    await signIn(app);
+    await callback(app, { code: CODE, state: 'forged' }, undefined);
+
+    expect(log()).toContain('Login succeeded');
+    expect(log()).toContain('"reason":"no_transaction"');
+    expect(log()).not.toContain(CODE);
+    expect(log()).not.toContain(state);
+  });
+});
+
+describe('POST /api/auth/logout', () => {
+  it('clears the session cookie', async () => {
+    const { app } = createTestApp();
+    const { session } = await signIn(app);
+
+    const response = await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', TEST_APP_ORIGIN)
+      .set('Cookie', session ?? '')
+      .expect(204);
+
+    expect(response.get('Set-Cookie')).toContainEqual(
+      expect.stringMatching(/^vx_session=;.*Max-Age=0/i),
+    );
+  });
+
+  it('is refused from another origin, so a foreign page cannot sign the user out', async () => {
+    const { app } = createTestApp();
+
+    await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'https://evil.example.com')
+      .expect(403);
+  });
+});
+
+describe('GET /api/me', () => {
+  it('answers nobody for an anonymous visitor', async () => {
+    const { app } = createTestApp();
+
+    expect(await me(app)).toEqual({ user: null });
+  });
+
+  it('applies the current allowlist, not the one the session was issued under', async () => {
+    const { app: before } = createTestApp();
+    const { session } = await signIn(before);
+    // Same secret, Ada removed from the list — as after a config change and a restart.
+    const { app: after } = createTestApp({
+      access: { allowedEmails: [], allowedEmailDomains: [], adminEmails: [] },
+    });
+
+    expect((await me(before, session)).user?.allowed).toBe(true);
+    expect((await me(after, session)).user?.allowed).toBe(false);
+  });
+});

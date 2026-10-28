@@ -1,6 +1,8 @@
 import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
+import { createAuthProviders } from './auth/providers';
 import { createSessions } from './auth/session';
+import { createLoginTransactions } from './auth/transaction';
 import { loadEnv } from './config/env';
 import { createJobs } from './jobs';
 import { createLogger } from './lib/logger';
@@ -47,6 +49,12 @@ const jobs = createJobs({
   logger,
 });
 
+const secureCookies = env.NODE_ENV === 'production';
+const authProviders = createAuthProviders(env.AUTH_PROVIDERS, env.APP_ORIGIN);
+if (authProviders.length === 0 && env.AUTH_MODE === 'oidc') {
+  logger.warn('No sign-in provider is configured — nobody can sign in. See docs/auth-setup.md.');
+}
+
 const app = createApp({
   logger,
   version: packageJson.version,
@@ -55,8 +63,10 @@ const app = createApp({
     sessions: createSessions({
       secret: env.SESSION_SECRET,
       ttlHours: env.SESSION_TTL_HOURS,
-      secure: env.NODE_ENV === 'production',
+      secure: secureCookies,
     }),
+    transactions: createLoginTransactions({ secret: env.SESSION_SECRET, secure: secureCookies }),
+    providers: authProviders,
     mode: env.AUTH_MODE,
     access: {
       allowedEmails: env.ALLOWED_EMAILS,
@@ -77,7 +87,11 @@ const server = app.listen(env.PORT, (error) => {
     {
       transcription: { provider: env.TRANSCRIPTION_PROVIDER, model: transcriptionProvider.model },
       llm: { provider: env.LLM_PROVIDER, model: llmProvider.model },
-      auth: { mode: env.AUTH_MODE, appOrigin: env.APP_ORIGIN },
+      auth: {
+        mode: env.AUTH_MODE,
+        appOrigin: env.APP_ORIGIN,
+        providers: authProviders.map(({ id }) => id),
+      },
     },
     `API listening on http://localhost:${env.PORT}`,
   );
