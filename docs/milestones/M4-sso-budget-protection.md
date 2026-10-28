@@ -236,5 +236,17 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `xms_edov`; if not, decide (e.g. trust the consumer tenant `9188040d-…` explicitly) and record it.
 - Phase 3: one sign-in transaction per browser — starting a second sign-in in another tab makes the
   first one fail with `AUTH_FAILED` (its state no longer matches). Acceptable; noted for the ADR.
+- Phase 4 (decided): the global daily cap applies to admins too (admins only skip the personal
+  limit) — it is the budget's hard ceiling. Record in ADR-0008.
+- Phase 4: without ffmpeg (small audio sent as is) the server can't read the length; it is
+  estimated from the size at our extraction bitrate (48 kbps, exact for the browser path), capped
+  at 60 min. Production always has ffmpeg (Docker, M5).
+- Phase 4: early rejections before the body is read (429 pre-check, 503 full queue) close the
+  connection while a large upload is still being sent — a browser may report a network error
+  instead of the JSON. **Phase 6:** the web checks `quota.remainingTodayMin` from `/api/me` before
+  extracting/uploading and refuses in the UI; the server check stays the one that counts.
+- Phase 4: `POST /api/jobs/:id/summary` is behind the same auth + ownership, no quota of its own
+  (out of scope; after all milestones, see CONTEXT).
+- Phase 4: the job log line now has `ownerId` (needed by the M6 audit log).
 - Phase 3: discovery is lazy (first sign-in) and retried after a failure; the server starts even if
   a provider is down. A provider with half its credentials set fails the env check at startup.

@@ -1,3 +1,4 @@
+import type { User } from '@voxscribe/shared';
 import {
   type CreateJobResponse,
   CreateJobResponseSchema,
@@ -12,6 +13,7 @@ import {
 import { type Request, type RequestHandler, type Response, Router } from 'express';
 import multer from 'multer';
 
+import type { QuotaTracker } from '../budget/quota';
 import { type JobRunner, queueFullError } from '../jobs/job-runner';
 import { jobNotFoundError, type JobStore, toSnapshot } from '../jobs/job-store';
 import type { JobSummarizer } from '../jobs/job-summarizer';
@@ -20,6 +22,7 @@ import { toErrorResponse } from '../lib/error-response';
 import { HttpError } from '../lib/http-error';
 import { parseRequest } from '../lib/validation';
 import { createTempDir, removeTempDir } from '../media/temp-files';
+import { requireAllowed } from '../middleware/auth';
 import { getRequestId } from '../middleware/request-id';
 
 /** Fixed name of the upload in the job's temp dir: the original name never reaches ffmpeg or the log. */
@@ -32,6 +35,9 @@ export interface JobsRouterOptions {
   store: JobStore;
   runner: JobRunner;
   summarizer: JobSummarizer;
+  quota: QuotaTracker;
+  /** Per-user limit on new jobs (`POST /api/jobs`), checked before the upload. */
+  createJobLimit?: RequestHandler;
   maxUploadBytes: number;
   /** Parent of the per-job temp dirs (`TEMP_DIR`); the OS temp dir by default. */
   tempDir?: string;
@@ -43,18 +49,29 @@ export function createJobsRouter({
   store,
   runner,
   summarizer,
+  quota,
+  createJobLimit,
   maxUploadBytes,
   tempDir,
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
 }: JobsRouterOptions): Router {
   const router = Router();
 
-  router.post('/jobs', async (req, res) => {
-    // Before reading the body: a full server answers 503 without first receiving up to 100 MB.
-    // `submit` below is still the check that counts.
+  // Every jobs route: signed in and on the allowlist. Ownership is checked per job (`findJob`).
+  router.use('/jobs', requireAllowed);
+
+  const noLimit: RequestHandler = (_req, _res, next) => {
+    next();
+  };
+
+  router.post('/jobs', createJobLimit ?? noLimit, async (req, res) => {
+    const user = signedInUser(req);
+    // Before reading the body: a full server or a used-up quota answers without first receiving
+    // up to 100 MB. `submit` and the reservation in the job are still the checks that count.
     if (runner.isFull()) {
       throw queueFullError();
     }
+    quota.assertAvailable(user);
 
     const dir = await createTempDir(tempDir === undefined ? {} : { baseDir: tempDir });
     let submitted = false;
@@ -83,6 +100,8 @@ export function createJobsRouter({
           sizeBytes: file.size,
         },
         options,
+        ownerId: user.id,
+        budget: quota.forUser(user),
         ...(requestId !== undefined && { requestId }),
       });
       submitted = true;
@@ -100,18 +119,18 @@ export function createJobsRouter({
   });
 
   router.get('/jobs/:id', (req, res) => {
-    const job = findJob(store, req.params.id);
+    const job = findJob(store, req.params.id, signedInUser(req));
     res.json(JobSnapshotSchema.parse(toSnapshot(job)));
   });
 
   router.get('/jobs/:id/events', (req, res) => {
-    const job = findJob(store, req.params.id);
+    const job = findJob(store, req.params.id, signedInUser(req));
     streamEvents(req, res, store, job, heartbeatMs);
   });
 
   router.delete('/jobs/:id', async (req, res) => {
     // Idempotent: cancelling a finished job changes nothing and is still a success.
-    if (!(await runner.cancel(findJob(store, req.params.id).id))) {
+    if (!(await runner.cancel(findJob(store, req.params.id, signedInUser(req)).id))) {
       throw jobNotFoundError();
     }
     res.status(204).end();
@@ -119,7 +138,7 @@ export function createJobsRouter({
 
   // No body: the summary is always of the transcript kept in the job (see `JobSummarizer`).
   router.post('/jobs/:id/summary', async (req, res) => {
-    const jobId = findJob(store, req.params.id).id;
+    const jobId = findJob(store, req.params.id, signedInUser(req)).id;
     const startedAt = performance.now();
     const requestMs = () => Math.round(performance.now() - startedAt);
 
@@ -221,12 +240,24 @@ function streamEvents(
   });
 }
 
-function findJob(store: JobStore, id: string | undefined): Job {
+/**
+ * The job, if it exists and belongs to this user. Someone else's job is "not found" — the same
+ * 404 as an unknown id, so ids can't be probed for existence.
+ */
+function findJob(store: JobStore, id: string | undefined, user: User): Job {
   const job = id !== undefined && JobIdSchema.safeParse(id).success ? store.get(id) : undefined;
-  if (!job) {
+  if (job?.ownerId !== user.id) {
     throw jobNotFoundError();
   }
   return job;
+}
+
+/** `requireAllowed` ran on every jobs route; this only narrows the type. */
+function signedInUser(req: Request): User {
+  if (!req.user) {
+    throw new Error('A jobs route ran without requireAllowed');
+  }
+  return req.user;
 }
 
 /**

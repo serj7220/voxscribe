@@ -34,7 +34,7 @@ const origin = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
 
 /**
  * Express `trust proxy`: `false` (default — the app is reached directly), `true`, a number of
- * proxy hops, or a comma list of trusted addresses. Wired in with the rate limits (M4 Phase 4).
+ * proxy hops, or a comma list of trusted addresses (see `AppOptions.trustProxy`).
  */
 const trustProxy = z
   .string()
@@ -98,6 +98,10 @@ export const EnvSchema = z
     ),
     // Admins are always allowed, whether or not they are on the lists above.
     ADMIN_EMAILS: lowercaseList,
+    // Budget, in minutes of audio per UTC day: per user (admins exempt; 0 = admins only) and for
+    // everyone together, admins included.
+    DAILY_MINUTES_PER_USER: z.coerce.number().int().nonnegative().default(30),
+    GLOBAL_DAILY_MINUTES: positiveInt.default(180),
     // Sign-in providers: each one is on when both its client id and secret are set.
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,

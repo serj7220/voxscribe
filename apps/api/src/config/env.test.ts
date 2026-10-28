@@ -50,6 +50,8 @@ describe('loadEnv', () => {
       ALLOWED_EMAILS: [],
       ALLOWED_EMAIL_DOMAINS: [],
       ADMIN_EMAILS: [],
+      DAILY_MINUTES_PER_USER: 30,
+      GLOBAL_DAILY_MINUTES: 180,
       AUTH_PROVIDERS: {},
     });
   });

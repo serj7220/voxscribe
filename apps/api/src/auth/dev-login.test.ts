@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from '../app';
-import { createTestAuth, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 
 function createTestApp(auth = createTestAuth()) {
@@ -13,6 +13,7 @@ function createTestApp(auth = createTestAuth()) {
     version: 'test',
     auth,
     jobs: createTestJobs(),
+    quota: createTestQuota(),
   });
 }
 

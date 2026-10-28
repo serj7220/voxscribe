@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { createAuthProviders } from './auth/providers';
 import { createSessions } from './auth/session';
 import { createLoginTransactions } from './auth/transaction';
+import { createQuotaTracker } from './budget/quota';
 import { loadEnv } from './config/env';
 import { createJobs } from './jobs';
 import { createLogger } from './lib/logger';
@@ -75,6 +76,11 @@ const app = createApp({
     },
   },
   jobs,
+  quota: createQuotaTracker({
+    dailyMinutesPerUser: env.DAILY_MINUTES_PER_USER,
+    globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
+  }),
+  trustProxy: env.TRUST_PROXY,
   tempDir: env.TEMP_DIR,
 });
 
