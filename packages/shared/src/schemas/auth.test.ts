@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTH_PROVIDER_IDS,
   AuthProvidersResponseSchema,
+  DevLoginRequestSchema,
   MeResponseSchema,
   QuotaSchema,
   UserIdSchema,
@@ -131,6 +132,24 @@ describe('QuotaSchema', () => {
     ['a reset time with an offset', { ...quota, resetsAt: '2026-10-29T00:00:00+02:00' }],
   ])('rejects %s', (_case, body) => {
     expect(QuotaSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('DevLoginRequestSchema', () => {
+  it('accepts an email and a name, trimming the name', () => {
+    expect(DevLoginRequestSchema.parse({ email: 'ada@example.com', name: '  Ada ' })).toEqual({
+      email: 'ada@example.com',
+      name: 'Ada',
+    });
+  });
+
+  it.each([
+    ['an invalid email', { email: 'ada', name: 'Ada' }],
+    ['a blank name', { email: 'ada@example.com', name: '   ' }],
+    ['a missing name', { email: 'ada@example.com' }],
+    ['a name over 100 characters', { email: 'ada@example.com', name: 'a'.repeat(101) }],
+  ])('rejects %s', (_case, body) => {
+    expect(DevLoginRequestSchema.safeParse(body).success).toBe(false);
   });
 });
 

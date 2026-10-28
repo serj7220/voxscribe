@@ -1,5 +1,6 @@
 import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
+import { createSessions } from './auth/session';
 import { loadEnv } from './config/env';
 import { createJobs } from './jobs';
 import { createLogger } from './lib/logger';
@@ -49,6 +50,20 @@ const jobs = createJobs({
 const app = createApp({
   logger,
   version: packageJson.version,
+  auth: {
+    appOrigin: env.APP_ORIGIN,
+    sessions: createSessions({
+      secret: env.SESSION_SECRET,
+      ttlHours: env.SESSION_TTL_HOURS,
+      secure: env.NODE_ENV === 'production',
+    }),
+    mode: env.AUTH_MODE,
+    access: {
+      allowedEmails: env.ALLOWED_EMAILS,
+      allowedEmailDomains: env.ALLOWED_EMAIL_DOMAINS,
+      adminEmails: env.ADMIN_EMAILS,
+    },
+  },
   jobs,
   tempDir: env.TEMP_DIR,
 });
@@ -62,6 +77,7 @@ const server = app.listen(env.PORT, (error) => {
     {
       transcription: { provider: env.TRANSCRIPTION_PROVIDER, model: transcriptionProvider.model },
       llm: { provider: env.LLM_PROVIDER, model: llmProvider.model },
+      auth: { mode: env.AUTH_MODE, appOrigin: env.APP_ORIGIN },
     },
     `API listening on http://localhost:${env.PORT}`,
   );

@@ -4,11 +4,13 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
+import { createTestAuth } from './test/create-test-auth';
 import { createTestJobs } from './test/create-test-jobs';
 
 const app = createApp({
   logger: pino({ level: 'silent' }),
   version: '1.2.3-test',
+  auth: createTestAuth(),
   jobs: createTestJobs(),
 });
 
