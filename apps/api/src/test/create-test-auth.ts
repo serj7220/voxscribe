@@ -1,5 +1,6 @@
 import type { AuthOptions } from '../app';
 import { createSessions, type SessionsOptions } from '../auth/session';
+import { createLoginTransactions } from '../auth/transaction';
 
 export const TEST_APP_ORIGIN = 'http://localhost:5173';
 
@@ -18,6 +19,8 @@ export function createTestAuth(
       secure: false,
       ...sessionOptions,
     }),
+    transactions: createLoginTransactions({ secret: TEST_SESSION_SECRET, secure: false }),
+    providers: [],
     mode: 'dev',
     access: { allowedEmails: ['ada@example.com'], allowedEmailDomains: [], adminEmails: [] },
     ...options,

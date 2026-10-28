@@ -5,8 +5,12 @@ import { pinoHttp } from 'pino-http';
 
 import type { AccessLists } from './auth/access';
 import { createDevLoginRouter } from './auth/dev-login';
+import type { AuthProvider } from './auth/providers';
+import { createAuthRouter } from './auth/routes';
 import type { Sessions } from './auth/session';
+import type { LoginTransactions } from './auth/transaction';
 import type { Jobs } from './jobs';
+import { serializeRequest, serializeResponse } from './lib/log-serializers';
 import { loadUser } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
@@ -19,6 +23,9 @@ export interface AuthOptions {
   /** `APP_ORIGIN`: the only origin allowed to send state-changing requests. */
   appOrigin: string;
   sessions: Sessions;
+  transactions: LoginTransactions;
+  /** The configured sign-in providers (tests pass fakes). */
+  providers: readonly AuthProvider[];
   /** `dev` mounts `POST /api/auth/dev-login`; the env schema refuses it in production. */
   mode: 'oidc' | 'dev';
   access: AccessLists;
@@ -59,14 +66,31 @@ export function createApp({
   app.disable('x-powered-by');
 
   app.use(requestId);
-  app.use(pinoHttp({ logger, genReqId: (req) => getRequestId(req) ?? 'unknown' }));
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => getRequestId(req) ?? 'unknown',
+      serializers: { req: serializeRequest, res: serializeResponse },
+    }),
+  );
 
   // For every route, before any of them runs: no route can forget the CSRF check, and every
   // handler (and guard) sees `req.user`.
   app.use('/api', originCheck(auth.appOrigin));
-  app.use('/api', loadUser(auth.sessions));
+  app.use('/api', loadUser(auth.sessions, auth.access));
 
   app.use('/api', createHealthRouter({ version }));
+  app.use(
+    '/api',
+    createAuthRouter({
+      providers: auth.providers,
+      sessions: auth.sessions,
+      transactions: auth.transactions,
+      access: auth.access,
+      appOrigin: auth.appOrigin,
+      devLogin: auth.mode === 'dev',
+    }),
+  );
   if (auth.mode === 'dev') {
     app.use('/api', createDevLoginRouter({ sessions: auth.sessions, access: auth.access }));
   }

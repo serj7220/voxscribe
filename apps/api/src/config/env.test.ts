@@ -50,6 +50,7 @@ describe('loadEnv', () => {
       ALLOWED_EMAILS: [],
       ALLOWED_EMAIL_DOMAINS: [],
       ADMIN_EMAILS: [],
+      AUTH_PROVIDERS: {},
     });
   });
 
@@ -165,6 +166,50 @@ describe('loadEnv', () => {
       ALLOWED_EMAIL_DOMAINS: ['team.dev', 'example.org'],
       ADMIN_EMAILS: ['root@example.com'],
     });
+  });
+
+  it('turns on the providers whose client id and secret are both set', () => {
+    const env = loadEnv({
+      ...FAKES,
+      GOOGLE_CLIENT_ID: 'g-id',
+      GOOGLE_CLIENT_SECRET: 'g-secret',
+      GITHUB_CLIENT_ID: '',
+      GITHUB_CLIENT_SECRET: '',
+      MICROSOFT_CLIENT_ID: 'm-id',
+      MICROSOFT_CLIENT_SECRET: 'm-secret',
+      MICROSOFT_TENANT: 'consumers',
+    });
+
+    expect(env.AUTH_PROVIDERS).toEqual({
+      google: { clientId: 'g-id', clientSecret: 'g-secret' },
+      microsoft: { clientId: 'm-id', clientSecret: 'm-secret', tenant: 'consumers' },
+    });
+    expect(env).not.toHaveProperty('GOOGLE_CLIENT_SECRET');
+  });
+
+  it('uses the common Microsoft tenant by default', () => {
+    const env = loadEnv({ ...FAKES, MICROSOFT_CLIENT_ID: 'm', MICROSOFT_CLIENT_SECRET: 's' });
+
+    expect(env.AUTH_PROVIDERS.microsoft?.tenant).toBe('common');
+  });
+
+  it.each([
+    ['a secret without an id', { GITHUB_CLIENT_SECRET: 's' }, 'GITHUB_CLIENT_ID'],
+    ['an id without a secret', { GOOGLE_CLIENT_ID: 'g' }, 'GOOGLE_CLIENT_SECRET'],
+  ])('exits on %s', (_case, source, missing) => {
+    const { stderr } = mockExit();
+
+    expect(() => loadEnv({ ...FAKES, ...source })).toThrow('process.exit called');
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`at ${missing}`));
+  });
+
+  it('exits on a Microsoft tenant that is not an id or a domain', () => {
+    const { stderr } = mockExit();
+
+    expect(() => loadEnv({ ...FAKES, MICROSOFT_TENANT: 'common/../x' })).toThrow(
+      'process.exit called',
+    );
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('MICROSOFT_TENANT'));
   });
 
   it.each([
