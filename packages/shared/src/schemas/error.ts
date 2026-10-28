@@ -35,6 +35,24 @@ export const API_ERROR_CODES = [
    * No summary for this job: it hasn't completed, or its result already is a summary (HTTP 409).
    */
   'SUMMARY_NOT_AVAILABLE',
+  /** Nobody is signed in, or the session has expired (HTTP 401). */
+  'UNAUTHENTICATED',
+  /** Signed in, but not on the allowlist — or not an admin for an admin route (HTTP 403). */
+  'NOT_ALLOWED',
+  /** A state-changing request came from another origin (HTTP 403). */
+  'CSRF_REJECTED',
+  /**
+   * The user's daily minutes or the server-wide daily cap are used up: HTTP 429 when creating a
+   * job, or the `error` of a job whose recording is longer than the minutes left.
+   */
+  'QUOTA_EXCEEDED',
+  /** Too many requests in a short time; the client should slow down (HTTP 429). */
+  'RATE_LIMITED',
+  /**
+   * Sign-in failed: the provider returned an error, the login expired or was tampered with, or the
+   * account has no verified email. Usually not a JSON response but `/login?error=AUTH_FAILED`.
+   */
+  'AUTH_FAILED',
   /** The AI provider returned an error or could not be reached. */
   'UPSTREAM_ERROR',
   /** The AI provider did not answer in time. */

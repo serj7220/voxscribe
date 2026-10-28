@@ -1,5 +1,6 @@
 export * from './constants/media';
 export * from './languages';
+export * from './schemas/auth';
 export * from './schemas/error';
 export * from './schemas/health';
 export * from './schemas/job';
