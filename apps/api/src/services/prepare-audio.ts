@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import {
   canTranscribeAsIs,
+  describeDurationLimit,
   DURATION_TOLERANCE_SEC,
   isTooLong,
   MAX_MEDIA_DURATION_SEC,
@@ -61,11 +62,13 @@ export interface PrepareAudioDeps {
    * is split into equal segments (ADR-0006).
    */
   maxSegmentSec: number;
+  /** This server's limit (`MAX_MEDIA_DURATION_SEC` env); the shared hard limit by default. */
+  maxDurationSec?: number;
 }
 
 /**
  * Makes sure the upload can be sent to transcription and that its length is within
- * `MAX_MEDIA_DURATION_SEC` — before any paid call.
+ * the server's limit (`maxDurationSec`) — before any paid call.
  *
  * - Audio ≤ `MAX_TRANSCRIPTION_BYTES` with a known duration goes as is — if it is short enough
  *   for one request, or an mp3 that can be split without re-encoding.
@@ -76,8 +79,18 @@ export interface PrepareAudioDeps {
  */
 export async function prepareAudio(
   { file, workDir, signal, onStage }: PrepareAudioInput,
-  { mediaTools, maxSegmentSec }: PrepareAudioDeps,
+  { mediaTools, maxSegmentSec, maxDurationSec = MAX_MEDIA_DURATION_SEC }: PrepareAudioDeps,
 ): Promise<PreparedAudio> {
+  const assertNotTooLong = (durationSec: number | undefined) => {
+    if (durationSec !== undefined && isTooLong(durationSec, maxDurationSec)) {
+      throw new HttpError(
+        413,
+        'MEDIA_TOO_LONG',
+        `The recording is too long. The limit is ${describeDurationLimit(maxDurationSec)}.`,
+      );
+    }
+  };
+
   // The same rule as the browser's upload plan.
   const canSendAsIs = canTranscribeAsIs({
     name: file.originalName,
@@ -125,7 +138,7 @@ export async function prepareAudio(
   const outputPath = path.join(workDir, EXTRACTED_FILE_NAME);
   await mediaTools.extractAudio(file.path, outputPath, {
     // Just over the limit: an output longer than the limit means the input was too long.
-    maxDurationSec: MAX_MEDIA_DURATION_SEC + 2 * DURATION_TOLERANCE_SEC,
+    maxDurationSec: maxDurationSec + 2 * DURATION_TOLERANCE_SEC,
     ...(signal && { signal }),
   });
 
@@ -167,15 +180,4 @@ export function planSegmentSec(durationSec: number, maxSegmentSec: number): numb
  */
 function isMp3({ originalName, mimeType }: UploadedFile): boolean {
   return MP3_MIME_TYPES.has(mimeType.toLowerCase()) || originalName.toLowerCase().endsWith('.mp3');
-}
-
-function assertNotTooLong(durationSec: number | undefined): void {
-  if (durationSec !== undefined && isTooLong(durationSec)) {
-    const maxMinutes = MAX_MEDIA_DURATION_SEC / 60;
-    throw new HttpError(
-      413,
-      'MEDIA_TOO_LONG',
-      `The recording is too long. The limit is ${maxMinutes} minutes.`,
-    );
-  }
 }

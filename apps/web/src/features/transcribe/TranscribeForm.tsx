@@ -5,15 +5,16 @@ import {
   ACCEPTED_VIDEO_EXTENSIONS,
   ACCEPTED_VIDEO_MIME_TYPES,
   MAX_CLIENT_VIDEO_BYTES,
+  MAX_MEDIA_DURATION_SEC,
   type OutputMode,
 } from '@voxscribe/shared';
-import { useId } from 'react';
+import { useEffect, useId, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { getDefaultTargetLang } from './defaultTargetLang';
 import {
+  createTranscribeFormSchema,
   type TranscribeFormInput,
-  TranscribeFormSchema,
   type TranscribeFormValues,
 } from './formSchema';
 import { LanguageSelect } from './LanguageSelect';
@@ -36,21 +37,38 @@ const submitLabel: Record<OutputMode, string> = {
 
 export interface TranscribeFormProps {
   isPending: boolean;
+  /**
+   * The server's duration limit (`GET /api/config`); `undefined` while it loads — the file can
+   * be chosen, but not sent until the limit is known.
+   */
+  maxDurationSec: number | undefined;
   onSubmit: (values: TranscribeFormValues) => void;
   /** Called whenever the user picks another file, e.g. to clear a previous result. */
   onFileChange?: () => void;
 }
 
-export function TranscribeForm({ isPending, onSubmit, onFileChange }: TranscribeFormProps) {
+export function TranscribeForm({
+  isPending,
+  maxDurationSec,
+  onSubmit,
+  onFileChange,
+}: TranscribeFormProps) {
   const fileInputId = useId();
   const fileErrorId = useId();
 
-  const { control, register, handleSubmit, formState } = useForm<
+  // Until the server's limit is known, the hard limit — submitting waits for the real one anyway.
+  const effectiveMaxDurationSec = maxDurationSec ?? MAX_MEDIA_DURATION_SEC;
+  const resolver = useMemo(
+    () => zodResolver(createTranscribeFormSchema(effectiveMaxDurationSec)),
+    [effectiveMaxDurationSec],
+  );
+
+  const { control, register, handleSubmit, formState, getValues, trigger } = useForm<
     TranscribeFormInput,
     unknown,
     TranscribeFormValues
   >({
-    resolver: zodResolver(TranscribeFormSchema),
+    resolver,
     // Validate as the user goes, like the M1 form did for the file.
     mode: 'onChange',
     defaultValues: { sourceLang: 'auto', mode: 'transcript', targetLang: getDefaultTargetLang() },
@@ -63,6 +81,15 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
   // Typed as `File` by the schema, but there is none until the user picks one. A plain
   // annotation would be narrowed back to `File` by the assignment, so widen explicitly.
   const file = useWatch({ control, name: 'file' }) as File | undefined;
+
+  // A file chosen before the limit arrived (or under another one) is checked again against it.
+  // Only a new limit re-runs the check (a new file is validated by the form itself), so the file
+  // is read here rather than being a dependency.
+  useEffect(() => {
+    if (getValues('file') instanceof File) {
+      void trigger('file');
+    }
+  }, [effectiveMaxDurationSec, getValues, trigger]);
 
   return (
     <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
@@ -126,7 +153,9 @@ export function TranscribeForm({ isPending, onSubmit, onFileChange }: Transcribe
 
         <button
           type="submit"
-          disabled={!file || errors.file !== undefined || isCheckingFile}
+          disabled={
+            !file || errors.file !== undefined || isCheckingFile || maxDurationSec === undefined
+          }
           className="self-start rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
         >
           {submitLabel[mode]}

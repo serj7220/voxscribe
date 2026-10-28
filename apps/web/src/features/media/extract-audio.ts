@@ -10,12 +10,6 @@ import {
 const OUTPUT_NAME = 'audio.mp3';
 const INPUT_DIR = '/input';
 
-/**
- * Stop just past the limit, like the server does: a longer recording isn't encoded for minutes
- * only to be rejected, and the server still sees that it was too long (`MEDIA_TOO_LONG`).
- */
-const MAX_OUTPUT_SEC = MAX_MEDIA_DURATION_SEC + 2 * DURATION_TOLERANCE_SEC;
-
 /** ffmpeg.wasm could not be loaded or could not convert this file. */
 export class AudioExtractionError extends Error {
   override readonly name = 'AudioExtractionError';
@@ -25,6 +19,8 @@ export interface ExtractAudioOptions {
   /** 0…1, as ffmpeg reports it (rough for files whose duration is unknown). */
   onProgress?: (ratio: number) => void;
   signal?: AbortSignal;
+  /** The server's duration limit (`GET /api/config`); the shared hard limit by default. */
+  maxDurationSec?: number;
 }
 
 /**
@@ -43,7 +39,7 @@ export interface ExtractAudioOptions {
  */
 export async function extractAudio(
   file: File,
-  { onProgress, signal }: ExtractAudioOptions = {},
+  { onProgress, signal, maxDurationSec = MAX_MEDIA_DURATION_SEC }: ExtractAudioOptions = {},
 ): Promise<File> {
   signal?.throwIfAborted();
 
@@ -72,7 +68,9 @@ export async function extractAudio(
     await ffmpeg.createDir(INPUT_DIR);
     await ffmpeg.mount(FFFSType.WORKERFS, { files: [file] }, INPUT_DIR);
 
-    const exitCode = await ffmpeg.exec(buildArgs(`${INPUT_DIR}/${file.name}`, OUTPUT_NAME));
+    const exitCode = await ffmpeg.exec(
+      buildArgs(`${INPUT_DIR}/${file.name}`, OUTPUT_NAME, maxDurationSec),
+    );
     if (exitCode !== 0) {
       throw new AudioExtractionError(`ffmpeg exited with code ${exitCode}`);
     }
@@ -98,8 +96,12 @@ export async function extractAudio(
   }
 }
 
-/** The server's extraction arguments (`apps/api/src/media/ffmpeg.ts`) minus its input hardening. */
-export function buildArgs(inputPath: string, outputPath: string): string[] {
+/**
+ * The server's extraction arguments (`apps/api/src/media/ffmpeg.ts`) minus its input hardening.
+ * Stops just past the limit, like the server does: a longer recording isn't encoded for minutes
+ * only to be rejected, and the server still sees that it was too long (`MEDIA_TOO_LONG`).
+ */
+export function buildArgs(inputPath: string, outputPath: string, maxDurationSec: number): string[] {
   return [
     '-nostdin',
     '-i',
@@ -116,7 +118,7 @@ export function buildArgs(inputPath: string, outputPath: string): string[] {
     '-b:a',
     `${EXTRACT_AUDIO_BITRATE_KBPS}k`,
     '-t',
-    String(MAX_OUTPUT_SEC),
+    String(maxDurationSec + 2 * DURATION_TOLERANCE_SEC),
     '-f',
     'mp3',
     outputPath,

@@ -52,9 +52,16 @@ export interface TranscribeJob {
  * with live events. Local state for the browser part (it never leaves this component), the
  * Query cache for the server part.
  */
+export interface TranscribeJobOptions {
+  canExtractInBrowser?: boolean;
+  /** The server's duration limit (`GET /api/config`), for the browser extraction. */
+  maxDurationSec?: number | undefined;
+}
+
 export function useTranscribeJob({
   canExtractInBrowser = supportsBrowserExtraction(),
-}: { canExtractInBrowser?: boolean } = {}): TranscribeJob {
+  maxDurationSec,
+}: TranscribeJobOptions = {}): TranscribeJob {
   const [client, setClient] = useState<ClientPhase>({ phase: 'idle' });
   const [run, setRun] = useState<RunInfo>();
   const controllerRef = useRef<AbortController | undefined>(undefined);
@@ -98,6 +105,7 @@ export function useTranscribeJob({
           const prepared = await prepareUpload(request.file, {
             canExtractInBrowser,
             signal,
+            ...(maxDurationSec !== undefined && { maxDurationSec }),
             onExtractProgress: (ratio) => {
               update({ phase: 'extracting', ratio });
             },
@@ -127,7 +135,7 @@ export function useTranscribeJob({
         }
       })();
     },
-    [canExtractInBrowser, createJob],
+    [canExtractInBrowser, createJob, maxDurationSec],
   );
 
   const cancel = useCallback(() => {

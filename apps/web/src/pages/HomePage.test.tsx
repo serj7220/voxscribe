@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { JobEvent, JobSnapshot, TranscribeResponse } from '@voxscribe/shared';
+import type { ConfigResponse, JobEvent, JobSnapshot, TranscribeResponse } from '@voxscribe/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { configQueryKey } from '../api/config';
 import { probeDuration } from '../features/media/probe-duration';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
 import { HomePage } from './HomePage';
@@ -13,8 +14,17 @@ const probeMock = vi.mocked(probeDuration);
 
 const JOB_ID = '6f1c1f5e-3b1a-4c55-9a3e-0d6c2f9b7a11';
 
-function renderHomePage() {
-  const queryClient = new QueryClient();
+/**
+ * `config`: the server's `GET /api/config` answer, put into the cache up front (it is never
+ * stale); `'fetch'` leaves it to the request, for the tests about loading it.
+ */
+function renderHomePage({
+  config = { maxMediaDurationSec: 3600 },
+}: { config?: ConfigResponse | 'fetch' } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (config !== 'fetch') {
+    queryClient.setQueryData(configQueryKey, config);
+  }
   // jsdom can't run ffmpeg.wasm; the browser-extraction decisions have their own tests.
   return render(
     <QueryClientProvider client={queryClient}>
@@ -149,6 +159,60 @@ describe('HomePage — form checks', () => {
     expect(submitButton().disabled).toBe(true);
     fireEvent.click(submitButton());
     expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('applies the server’s lower duration limit and names it', async () => {
+    probeMock.mockResolvedValue(125);
+    renderHomePage({ config: { maxMediaDurationSec: 60 } });
+
+    chooseFile(mp3());
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The recording is too long. The limit is 1 minute.',
+    );
+    expect(submitButton().disabled).toBe(true);
+  });
+
+  it('waits for the server’s limits, then checks the chosen file against them', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+    probeMock.mockResolvedValue(125);
+    renderHomePage({ config: 'fetch' });
+
+    chooseFile(mp3());
+    await vi.waitFor(() => {
+      expect(probeMock).toHaveBeenCalled();
+    });
+    // The file passes the default 60 minutes, but nothing can be sent before the limit is known.
+    expect(submitButton().disabled).toBe(true);
+
+    act(() => {
+      answer(Response.json({ maxMediaDurationSec: 60 }));
+    });
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The recording is too long. The limit is 1 minute.',
+    );
+  });
+
+  it('falls back to the default limit when the server’s limits cannot be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    );
+    renderHomePage({ config: 'fetch' });
+
+    await submit();
+
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('accepts a recording whose duration the browser cannot read', async () => {
@@ -340,6 +404,22 @@ describe('HomePage — errors', () => {
       await screen.findByText('The recording is too long. The limit is 60 minutes.'),
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
+  it('names the server’s own limit when it refuses a recording as too long', async () => {
+    probeMock.mockResolvedValue(undefined);
+    renderHomePage({ config: { maxMediaDurationSec: 1800 } });
+    const source = await acceptUpload(await submit());
+
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      { type: 'failed', error: { code: 'MEDIA_TOO_LONG', message: 'Too long.' } },
+    );
+
+    expect(
+      await screen.findByText('The recording is too long. The limit is 30 minutes.'),
+    ).toBeDefined();
   });
 
   it('shows a friendly message when the upload is refused', async () => {

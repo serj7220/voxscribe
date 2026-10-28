@@ -29,6 +29,7 @@ describe('loadEnv', () => {
       OPENAI_TRANSCRIBE_MODEL: 'gpt-4o-transcribe',
       TRANSCRIBE_TIMEOUT_MS: 120_000,
       TRANSCRIBE_SEGMENT_SEC: 600,
+      MAX_MEDIA_DURATION_SEC: 3600,
       LLM_PROVIDER: 'anthropic',
       ANTHROPIC_API_KEY: 'sk-ant-test',
       ANTHROPIC_MODEL: 'claude-sonnet-5',
@@ -83,6 +84,16 @@ describe('loadEnv', () => {
       'process.exit called',
     );
     expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it('lets MAX_MEDIA_DURATION_SEC lower the limit, not raise it', () => {
+    expect(loadEnv({ ...FAKES, MAX_MEDIA_DURATION_SEC: '60' }).MAX_MEDIA_DURATION_SEC).toBe(60);
+
+    const { stderr } = mockExit();
+    expect(() => loadEnv({ ...FAKES, MAX_MEDIA_DURATION_SEC: '3601' })).toThrow(
+      'process.exit called',
+    );
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('MAX_MEDIA_DURATION_SEC'));
   });
 
   it('treats an empty TEMP_DIR as unset', () => {

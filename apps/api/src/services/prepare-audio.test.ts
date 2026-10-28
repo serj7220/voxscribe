@@ -173,6 +173,30 @@ describe('prepareAudio', () => {
     expect(extractAudio).not.toHaveBeenCalled();
   });
 
+  it('applies a lower server limit and names it in the message', async () => {
+    const { mediaTools, extractAudio } = createTools({ input: 120 });
+
+    const error = await prepareAudio(
+      { file: smallAudio, workDir },
+      { mediaTools, maxSegmentSec, maxDurationSec: 60 },
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      status: 413,
+      code: 'MEDIA_TOO_LONG',
+      message: 'The recording is too long. The limit is 1 minute.',
+    });
+    expect(extractAudio).not.toHaveBeenCalled();
+  });
+
+  it('caps the server extraction just past a lower limit', async () => {
+    const { mediaTools, extractAudio } = createTools({ input: 50, output: 50 });
+
+    await prepareAudio({ file: video, workDir }, { mediaTools, maxSegmentSec, maxDurationSec: 60 });
+
+    expect(extractAudio).toHaveBeenCalledWith(video.path, extractedPath, { maxDurationSec: 62 });
+  });
+
   it('accepts a recording of exactly the limit despite mp3 padding', async () => {
     const { mediaTools } = createTools({
       input: MAX_MEDIA_DURATION_SEC,

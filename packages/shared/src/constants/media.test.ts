@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canTranscribeAsIs,
+  describeDurationLimit,
   DURATION_TOLERANCE_SEC,
   EXTRACT_AUDIO_BITRATE_KBPS,
   isAcceptedAudioFile,
@@ -99,6 +100,26 @@ describe('isTooLong', () => {
     ['just over the tolerance', MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC + 0.01, true],
   ])('%s → %s', (_, durationSec, expected) => {
     expect(isTooLong(durationSec)).toBe(expected);
+  });
+
+  it.each([
+    [60, 61, false],
+    [60, 61.01, true],
+    [600, 1200, true],
+  ])('with a server limit of %i s: %i s too long → %s', (maxSec, durationSec, expected) => {
+    expect(isTooLong(durationSec, maxSec)).toBe(expected);
+  });
+});
+
+describe('describeDurationLimit', () => {
+  it.each([
+    [3600, '60 minutes'],
+    [60, '1 minute'],
+    [1800, '30 minutes'],
+    [90, '90 seconds'],
+    [1, '1 second'],
+  ])('%i s → %s', (maxSec, expected) => {
+    expect(describeDurationLimit(maxSec)).toBe(expected);
   });
 });
 

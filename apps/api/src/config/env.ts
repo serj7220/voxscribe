@@ -1,3 +1,4 @@
+import { MAX_MEDIA_DURATION_SEC } from '@voxscribe/shared';
 import { z } from 'zod';
 
 const positiveInt = z.coerce.number().int().positive();
@@ -63,6 +64,9 @@ export const EnvSchema = z
     // `gpt-4o-transcribe` refuses more than 1400 s, and its 2,000 output tokens hold roughly
     // 10–15 minutes of speech — so 10 minutes, with a hard cap below the model's limit.
     TRANSCRIBE_SEGMENT_SEC: positiveInt.max(1380).default(600),
+    // Longest recording accepted, in seconds. Can only lower the shared hard limit (60 min): the
+    // upload size limits are sized for it. The browser reads it from `GET /api/config`.
+    MAX_MEDIA_DURATION_SEC: positiveInt.max(MAX_MEDIA_DURATION_SEC).default(MAX_MEDIA_DURATION_SEC),
     LLM_PROVIDER: z.enum(['anthropic', 'fake']).default('anthropic'),
     ANTHROPIC_API_KEY: z.string().optional(),
     // Configurable so a cheaper model (e.g. `claude-haiku-4-5`) can be compared later.

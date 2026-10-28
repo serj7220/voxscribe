@@ -21,7 +21,7 @@ export function createJobPipeline(deps: JobPipelineDeps): JobPipeline {
     // Nothing paid so far. The length is known now (or estimated, without ffmpeg) and is held
     // before the first upstream call; a recording longer than the minutes left fails here.
     const reservation = budget?.reserve(
-      prepared.durationSec ?? estimateDurationSec(file.sizeBytes),
+      prepared.durationSec ?? estimateDurationSec(file.sizeBytes, deps.maxDurationSec),
     );
     let audio;
     try {
@@ -56,8 +56,11 @@ export function createJobPipeline(deps: JobPipelineDeps): JobPipeline {
 /**
  * Without ffmpeg the server can't read the length, so it assumes the bitrate of our own browser
  * extraction — exact for that path (the usual one), a guess for other uploads — capped at the
- * longest recording we accept.
+ * longest recording this server accepts.
  */
-export function estimateDurationSec(sizeBytes: number): number {
-  return Math.min((sizeBytes * 8) / (EXTRACT_AUDIO_BITRATE_KBPS * 1000), MAX_MEDIA_DURATION_SEC);
+export function estimateDurationSec(
+  sizeBytes: number,
+  maxDurationSec = MAX_MEDIA_DURATION_SEC,
+): number {
+  return Math.min((sizeBytes * 8) / (EXTRACT_AUDIO_BITRATE_KBPS * 1000), maxDurationSec);
 }

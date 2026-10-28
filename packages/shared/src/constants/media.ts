@@ -23,8 +23,11 @@ export const MAX_SERVER_UPLOAD_BYTES = 100 * MB;
 export const MAX_CLIENT_VIDEO_BYTES = 500 * MB;
 
 /**
- * Longest recording we process: checked with ffprobe on the server before any upstream call, and
- * in the browser (from the file's metadata) as soon as the file is chosen.
+ * Longest recording we can process: the hard upper bound (`MAX_TRANSCRIPTION_BYTES` is sized so
+ * that this much of our mp3 fits into one upload). A server may set a lower limit
+ * (`MAX_MEDIA_DURATION_SEC` env); the browser learns it from `GET /api/config`. Checked with
+ * ffprobe on the server before any upstream call, and in the browser (from the file's metadata)
+ * as soon as the file is chosen.
  */
 export const MAX_MEDIA_DURATION_SEC = 60 * 60;
 
@@ -35,9 +38,19 @@ export const MAX_MEDIA_DURATION_SEC = 60 * 60;
  */
 export const DURATION_TOLERANCE_SEC = 1;
 
-/** The one duration rule for the browser and the server. */
-export function isTooLong(durationSec: number): boolean {
-  return durationSec > MAX_MEDIA_DURATION_SEC + DURATION_TOLERANCE_SEC;
+/** The one duration rule for the browser and the server; `maxSec` is the server's limit. */
+export function isTooLong(durationSec: number, maxSec = MAX_MEDIA_DURATION_SEC): boolean {
+  return durationSec > maxSec + DURATION_TOLERANCE_SEC;
+}
+
+/**
+ * The limit in words, for the "too long" messages on both sides: `60 minutes`, `1 minute`, or
+ * `90 seconds` for a limit that isn't whole minutes.
+ */
+export function describeDurationLimit(maxSec: number): string {
+  const plural = (count: number, unit: string) =>
+    `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
+  return maxSec % 60 === 0 ? plural(maxSec / 60, 'minute') : plural(maxSec, 'second');
 }
 
 /**

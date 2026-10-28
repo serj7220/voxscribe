@@ -236,6 +236,14 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `xms_edov`; if not, decide (e.g. trust the consumer tenant `9188040d-…` explicitly) and record it.
 - Phase 3: one sign-in transaction per browser — starting a second sign-in in another tab makes the
   first one fail with `AUTH_FAILED` (its state no longer matches). Acceptable; noted for the ADR.
+- Phase 5 (done): `describeDurationLimit` in shared — one wording for the server's 413 message and
+  the browser's ("1 minute", "60 minutes", "90 seconds" for a limit that isn't whole minutes).
+  The web form's schema is built per limit (`createTranscribeFormSchema(maxDurationSec)`, memoized
+  resolver; react-hook-form reads the latest `resolver` on every render) and re-validates a chosen
+  file when the limit arrives. Config load failure → the shared hard limit (the server still
+  enforces its own).
+- Phase 5: main web chunk 501.4 → 508.9 kB (Vite's 500 kB warning was already there in M3) —
+  code splitting is a follow-up for M7/M8, not now. **[template]**
 - Phase 4 (decided): the global daily cap applies to admins too (admins only skip the personal
   limit) — it is the budget's hard ceiling. Record in ADR-0008.
 - Phase 4: without ffmpeg (small audio sent as is) the server can't read the length; it is

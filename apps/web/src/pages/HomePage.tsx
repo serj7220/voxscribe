@@ -1,3 +1,4 @@
+import { useMaxDurationSec } from '../api/config';
 import { getMessageForCode, getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
 import { buildProgressSteps, describeActiveStep } from '../features/transcribe/progress-steps';
 import { ProgressStepper } from '../features/transcribe/ProgressStepper';
@@ -11,20 +12,23 @@ export interface HomePageProps {
 }
 
 export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
-  const transcription = useTranscribeJob(
-    canExtractInBrowser === undefined ? {} : { canExtractInBrowser },
-  );
+  const maxDurationSec = useMaxDurationSec();
+  const transcription = useTranscribeJob({
+    maxDurationSec,
+    ...(canExtractInBrowser !== undefined && { canExtractInBrowser }),
+  });
   const { client, run, job, jobError, isActive } = transcription;
   const steps = buildProgressSteps(client, run, job);
 
   const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
+  const messageContext = { maxDurationSec };
   let errorMessage: string | undefined;
   if (client.phase === 'failed') {
-    errorMessage = getTranscribeErrorMessage(client.error);
+    errorMessage = getTranscribeErrorMessage(client.error, messageContext);
   } else if (job?.status === 'failed' && job.error) {
-    errorMessage = getMessageForCode(job.error.code);
+    errorMessage = getMessageForCode(job.error.code, messageContext);
   } else if (jobError) {
-    errorMessage = getTranscribeErrorMessage(jobError);
+    errorMessage = getTranscribeErrorMessage(jobError, messageContext);
   }
 
   return (
@@ -40,6 +44,7 @@ export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
       <div className="flex flex-col gap-4">
         <TranscribeForm
           isPending={isActive}
+          maxDurationSec={maxDurationSec}
           onSubmit={transcription.start}
           onFileChange={transcription.reset}
         />
