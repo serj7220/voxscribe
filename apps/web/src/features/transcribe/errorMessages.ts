@@ -30,6 +30,12 @@ const messages: Record<ApiRequestErrorCode, string> = {
   MEDIA_REJECTED:
     'The transcription service could not process this recording. Try another file or format.',
   SUMMARY_NOT_AVAILABLE: 'A summary is not available for this result.',
+  UNAUTHENTICATED: 'Your session has expired. Please sign in again.',
+  NOT_ALLOWED: 'Your account does not have access to VoxScribe.',
+  CSRF_REJECTED: 'The request was blocked for security reasons. Reload the page and try again.',
+  QUOTA_EXCEEDED: 'You have used up your minutes for today. The limit resets at midnight UTC.',
+  RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
+  AUTH_FAILED: 'Sign-in failed. Please try again.',
   UPSTREAM_ERROR: 'The transcription service is having trouble. Please try again in a few minutes.',
   UPSTREAM_TIMEOUT: 'Transcription took too long. Try a shorter recording.',
   NOT_FOUND: 'Something went wrong. Please try again.',
