@@ -219,3 +219,13 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - M5: production callback URLs, `TRUST_PROXY` for Caddy + Cloudflare, `__Host-` cookie over HTTPS.
 - M6: rebuild today's quota usage from the audit log on startup.
+- Phase 2 (done): the session payload is `{ user: User, issuedAt }` rather than flat fields — one
+  `UserSchema` parse on every read, with its invariants (id prefix = provider, admin ⇒ allowed).
+- Phase 2 (done, beyond the spec): `redact` for `cookie` / `set-cookie` / `authorization` in the pino
+  logger — pino-http logged the sealed session cookie, a bearer credential (M0 follow-up). **[template]**
+- Phase 2 (done, beyond the spec): `jsonBody()` maps body-parser errors to 400/413 `BAD_REQUEST`
+  instead of a 500. **[template]**
+- Phase 3 decision: role/allowed are stored in the cookie at sign-in, so removing someone from the
+  allowlist only takes effect when their session expires (up to `SESSION_TTL_HOURS`). Alternative:
+  recompute them from the current lists in `loadUser` on every request (cheap; takes effect on the
+  next restart, since the lists come from env).

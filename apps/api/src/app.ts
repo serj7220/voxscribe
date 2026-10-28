@@ -3,16 +3,31 @@ import express, { type Express } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
+import type { AccessLists } from './auth/access';
+import { createDevLoginRouter } from './auth/dev-login';
+import type { Sessions } from './auth/session';
 import type { Jobs } from './jobs';
+import { loadUser } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
+import { originCheck } from './middleware/origin-check';
 import { getRequestId, requestId } from './middleware/request-id';
 import { createHealthRouter } from './routes/health';
 import { createJobsRouter } from './routes/jobs';
 
+export interface AuthOptions {
+  /** `APP_ORIGIN`: the only origin allowed to send state-changing requests. */
+  appOrigin: string;
+  sessions: Sessions;
+  /** `dev` mounts `POST /api/auth/dev-login`; the env schema refuses it in production. */
+  mode: 'oidc' | 'dev';
+  access: AccessLists;
+}
+
 export interface AppOptions {
   logger: Logger;
   version: string;
+  auth: AuthOptions;
   /**
    * Job store and runner (`createJobs`) — they hold the providers and the media tools. Created by
    * the caller, which also shuts them down.
@@ -34,6 +49,7 @@ export interface AppOptions {
 export function createApp({
   logger,
   version,
+  auth,
   jobs,
   maxUploadBytes = MAX_SERVER_UPLOAD_BYTES,
   tempDir,
@@ -45,7 +61,15 @@ export function createApp({
   app.use(requestId);
   app.use(pinoHttp({ logger, genReqId: (req) => getRequestId(req) ?? 'unknown' }));
 
+  // For every route, before any of them runs: no route can forget the CSRF check, and every
+  // handler (and guard) sees `req.user`.
+  app.use('/api', originCheck(auth.appOrigin));
+  app.use('/api', loadUser(auth.sessions));
+
   app.use('/api', createHealthRouter({ version }));
+  if (auth.mode === 'dev') {
+    app.use('/api', createDevLoginRouter({ sessions: auth.sessions, access: auth.access }));
+  }
   app.use(
     '/api',
     createJobsRouter({

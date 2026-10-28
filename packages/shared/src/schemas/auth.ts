@@ -114,6 +114,17 @@ export const QuotaSchema = z
 export type Quota = z.infer<typeof QuotaSchema>;
 
 /**
+ * Body of `POST /api/auth/dev-login` — signs in without a provider (`AUTH_MODE=dev` only), for
+ * local work and e2e tests. Allowlist and admin rules apply as for a real sign-in.
+ */
+export const DevLoginRequestSchema = z.object({
+  email: z.email(),
+  name: z.string().trim().min(1).max(100),
+});
+
+export type DevLoginRequest = z.infer<typeof DevLoginRequestSchema>;
+
+/**
  * Response of `GET /api/me` — never a 401: the SPA asks "who am I?" on start and gets
  * `user: null` when nobody is signed in.
  */

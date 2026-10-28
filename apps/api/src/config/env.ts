@@ -2,6 +2,44 @@ import { z } from 'zod';
 
 const positiveInt = z.coerce.number().int().positive();
 
+/** `a@x.com, B@y.com` → `['a@x.com', 'b@y.com']`; unset or empty → `[]`. */
+const lowercaseList = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item !== ''),
+  );
+
+/** Scheme, host and port only: `Origin` headers are compared to it as strings. */
+const origin = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
+  const { origin: parsed } = new URL(value);
+  if (value.replace(/\/$/, '') !== parsed) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Must be an origin without a path, e.g. ${parsed}.`,
+    });
+    return z.NEVER;
+  }
+  return parsed;
+});
+
+/**
+ * Express `trust proxy`: `false` (default — the app is reached directly), `true`, a number of
+ * proxy hops, or a comma list of trusted addresses. Wired in with the rate limits (M4 Phase 4).
+ */
+const trustProxy = z
+  .string()
+  .default('false')
+  .transform((value): boolean | number | string => {
+    if (value === 'true' || value === 'false') {
+      return value === 'true';
+    }
+    return /^\d+$/.test(value) ? Number(value) : value;
+  });
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -41,11 +79,48 @@ export const EnvSchema = z
     MAX_QUEUED_JOBS: z.coerce.number().int().nonnegative().default(10),
     // How long a finished job (and its result) stays readable.
     JOB_TTL_MS: positiveInt.default(30 * 60 * 1000),
+    // Where the browser loads the app from: state-changing requests must come from it (CSRF).
+    // The Vite dev server by default; production must set its HTTPS origin.
+    APP_ORIGIN: origin.default('http://localhost:5173'),
+    // Encrypts and signs the session cookie. Rotating it signs everyone out.
+    SESSION_SECRET: z.string().min(32, 'Must be at least 32 characters long.'),
+    SESSION_TTL_HOURS: positiveInt.default(168),
+    // `dev` adds a sign-in without a provider for local work and tests; refused in production.
+    AUTH_MODE: z.enum(['oidc', 'dev']).default('oidc'),
+    TRUST_PROXY: trustProxy,
+    ALLOWED_EMAILS: lowercaseList,
+    // Without a leading `@`: `example.com` allows `ada@example.com`, not `ada@sub.example.com`.
+    ALLOWED_EMAIL_DOMAINS: lowercaseList.transform((domains) =>
+      domains.map((domain) => domain.replace(/^@/, '')),
+    ),
+    // Admins are always allowed, whether or not they are on the lists above.
+    ADMIN_EMAILS: lowercaseList,
   })
   // Reshape into unions on the provider variables: after checking `=== 'openai'`, TypeScript
   // knows OPENAI_API_KEY is a string, so consumers need no second runtime check.
   .transform(
     ({ TRANSCRIPTION_PROVIDER, OPENAI_API_KEY, LLM_PROVIDER, ANTHROPIC_API_KEY, ...rest }, ctx) => {
+      // Production safety, reported together with the missing keys below.
+      let productionSafe = true;
+      if (rest.NODE_ENV === 'production') {
+        if (rest.AUTH_MODE === 'dev') {
+          productionSafe = false;
+          ctx.addIssue({
+            code: 'custom',
+            path: ['AUTH_MODE'],
+            message: 'The dev login lets anyone sign in as anyone: it is refused in production.',
+          });
+        }
+        if (!rest.APP_ORIGIN.startsWith('https://')) {
+          productionSafe = false;
+          ctx.addIssue({
+            code: 'custom',
+            path: ['APP_ORIGIN'],
+            message: 'Must be an https:// origin in production (the session cookie is Secure).',
+          });
+        }
+      }
+
       // An empty value (`OPENAI_API_KEY=` copied from .env.example) counts as missing.
       const transcription =
         TRANSCRIPTION_PROVIDER === 'fake'
@@ -67,7 +142,7 @@ export const EnvSchema = z
       if (!llm) {
         addMissingKeyIssue(ctx, 'ANTHROPIC_API_KEY', 'LLM_PROVIDER', 'anthropic');
       }
-      if (!transcription || !llm) {
+      if (!transcription || !llm || !productionSafe) {
         return z.NEVER;
       }
       return { ...rest, ...transcription, ...llm };

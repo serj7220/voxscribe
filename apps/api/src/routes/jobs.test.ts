@@ -22,6 +22,7 @@ import type { Jobs, JobsOptions } from '../jobs';
 import type { LlmProvider } from '../providers/llm';
 import { createFakeLlmProvider } from '../providers/llm/fake';
 import { createFakeTranscriptionProvider } from '../providers/transcription/fake';
+import { createTestAuth, TEST_APP_ORIGIN } from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 
 const AUDIO = Buffer.from('fake mp3 bytes');
@@ -52,11 +53,21 @@ function createTestApp(jobOptions: Partial<JobsOptions> = {}, appJobs?: Jobs) {
   return createApp({
     logger: pino({ level: 'silent' }),
     version: 'test',
+    auth: createTestAuth(),
     jobs: appJobs ?? jobs,
     tempDir: baseDir,
     maxUploadBytes: 1024,
     sseHeartbeatMs: 20,
   });
+}
+
+/** State-changing requests as the browser sends them: from our origin (see `originCheck`). */
+function post(app: ReturnType<typeof createTestApp>, url: string) {
+  return request(app).post(url).set('Origin', TEST_APP_ORIGIN);
+}
+
+function del(app: ReturnType<typeof createTestApp>, url: string) {
+  return request(app).delete(url).set('Origin', TEST_APP_ORIGIN);
 }
 
 /** The per-job temp dirs currently on disk. */
@@ -68,7 +79,7 @@ async function createJob(
   app: ReturnType<typeof createTestApp>,
   fields: Record<string, string> = {},
 ) {
-  const req = request(app).post('/api/jobs');
+  const req = post(app, '/api/jobs');
   for (const [name, value] of Object.entries(fields)) {
     void req.field(name, value);
   }
@@ -108,7 +119,7 @@ describe('POST /api/jobs', () => {
   it('creates a job and answers 202 with its id and location', async () => {
     const app = createTestApp();
 
-    const response = await request(app).post('/api/jobs').attach('file', AUDIO, MP3).expect(202);
+    const response = await post(app, '/api/jobs').attach('file', AUDIO, MP3).expect(202);
 
     const { jobId } = CreateJobResponseSchema.parse(response.body);
     expect(response.get('Location')).toBe(`/api/jobs/${jobId}`);
@@ -118,8 +129,7 @@ describe('POST /api/jobs', () => {
   it('accepts a video', async () => {
     const app = createTestApp();
 
-    await request(app)
-      .post('/api/jobs')
+    await post(app, '/api/jobs')
       .attach('file', AUDIO, { filename: 'talk.mp4', contentType: 'video/mp4' })
       .expect(202);
   });
@@ -128,30 +138,31 @@ describe('POST /api/jobs', () => {
     {
       name: 'no file',
       send: (app: ReturnType<typeof createTestApp>) =>
-        request(app).post('/api/jobs').field('mode', 'transcript'),
+        post(app, '/api/jobs').field('mode', 'transcript'),
       status: 400,
       code: 'FILE_REQUIRED',
     },
     {
       name: 'an unsupported type',
       send: (app: ReturnType<typeof createTestApp>) =>
-        request(app)
-          .post('/api/jobs')
-          .attach('file', AUDIO, { filename: 'notes.txt', contentType: 'text/plain' }),
+        post(app, '/api/jobs').attach('file', AUDIO, {
+          filename: 'notes.txt',
+          contentType: 'text/plain',
+        }),
       status: 415,
       code: 'UNSUPPORTED_MEDIA_TYPE',
     },
     {
       name: 'invalid options',
       send: (app: ReturnType<typeof createTestApp>) =>
-        request(app).post('/api/jobs').field('mode', 'translation').attach('file', AUDIO, MP3),
+        post(app, '/api/jobs').field('mode', 'translation').attach('file', AUDIO, MP3),
       status: 400,
       code: 'VALIDATION_ERROR',
     },
     {
       name: 'a file over the limit',
       send: (app: ReturnType<typeof createTestApp>) =>
-        request(app).post('/api/jobs').attach('file', Buffer.alloc(2048), MP3),
+        post(app, '/api/jobs').attach('file', Buffer.alloc(2048), MP3),
       status: 413,
       code: 'FILE_TOO_LARGE',
     },
@@ -176,7 +187,7 @@ describe('POST /api/jobs', () => {
     });
     await createJob(app);
 
-    const response = await request(app).post('/api/jobs').attach('file', AUDIO, MP3).expect(503);
+    const response = await post(app, '/api/jobs').attach('file', AUDIO, MP3).expect(503);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_QUEUE_FULL');
     // Only the running job's dir: the rejected upload left nothing behind.
@@ -220,7 +231,7 @@ describe('DELETE /api/jobs/:id', () => {
       expect(jobs.store.get(jobId)?.status).toBe('running');
     });
 
-    await request(app).delete(`/api/jobs/${jobId}`).expect(204);
+    await del(app, `/api/jobs/${jobId}`).expect(204);
 
     const { events } = await stream;
     expect(events.at(-1)).toEqual({ type: 'cancelled' });
@@ -235,7 +246,7 @@ describe('DELETE /api/jobs/:id', () => {
       expect(jobs.store.get(jobId)?.status).toBe('completed');
     });
 
-    await request(app).delete(`/api/jobs/${jobId}`).expect(204);
+    await del(app, `/api/jobs/${jobId}`).expect(204);
 
     expect(jobs.store.get(jobId)?.status).toBe('completed');
   });
@@ -243,7 +254,7 @@ describe('DELETE /api/jobs/:id', () => {
   it('answers 404 for an unknown job', async () => {
     const app = createTestApp();
 
-    await request(app).delete(`/api/jobs/${UNKNOWN_ID}`).expect(404);
+    await del(app, `/api/jobs/${UNKNOWN_ID}`).expect(404);
   });
 });
 
@@ -366,8 +377,8 @@ describe('POST /api/jobs/:id/summary', () => {
     const app = createTestApp({ llmProvider: { model: 'fake', complete } });
     const jobId = await createCompletedJob(app);
 
-    const first = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
-    const second = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
+    const first = await post(app, `/api/jobs/${jobId}/summary`).expect(200);
+    const second = await post(app, `/api/jobs/${jobId}/summary`).expect(200);
 
     expect(SummaryResponseSchema.parse(first.body)).toMatchObject({
       lang: 'auto',
@@ -386,7 +397,7 @@ describe('POST /api/jobs/:id/summary', () => {
       targetLang: 'ru',
     });
 
-    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(200);
+    const response = await post(app, `/api/jobs/${jobId}/summary`).expect(200);
 
     expect(SummaryResponseSchema.parse(response.body).lang).toBe('ru');
   });
@@ -394,7 +405,7 @@ describe('POST /api/jobs/:id/summary', () => {
   it.each([UNKNOWN_ID, 'not-a-uuid'])('answers 404 JOB_NOT_FOUND for %s', async (id) => {
     const app = createTestApp();
 
-    const response = await request(app).post(`/api/jobs/${id}/summary`).expect(404);
+    const response = await post(app, `/api/jobs/${id}/summary`).expect(404);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('JOB_NOT_FOUND');
   });
@@ -405,7 +416,7 @@ describe('POST /api/jobs/:id/summary', () => {
     });
     const jobId = await createJob(app);
 
-    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(409);
+    const response = await post(app, `/api/jobs/${jobId}/summary`).expect(409);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('SUMMARY_NOT_AVAILABLE');
   });
@@ -414,7 +425,7 @@ describe('POST /api/jobs/:id/summary', () => {
     const app = createTestApp();
     const jobId = await createCompletedJob(app, { mode: 'summary', targetLang: 'ru' });
 
-    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(409);
+    const response = await post(app, `/api/jobs/${jobId}/summary`).expect(409);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('SUMMARY_NOT_AVAILABLE');
   });
@@ -424,7 +435,7 @@ describe('POST /api/jobs/:id/summary', () => {
     const app = createTestApp({ llmProvider: createFakeLlmProvider({ fail: 'upstream' }) });
     const jobId = await createCompletedJob(app);
 
-    const response = await request(app).post(`/api/jobs/${jobId}/summary`).expect(502);
+    const response = await post(app, `/api/jobs/${jobId}/summary`).expect(502);
 
     expect(ApiErrorSchema.parse(response.body).error.code).toBe('UPSTREAM_ERROR');
     expect(jobs.store.get(jobId)).not.toHaveProperty('summary');
@@ -448,6 +459,7 @@ describe('POST /api/jobs/:id/summary', () => {
 
     const pending = fetch(`${baseUrl}/api/jobs/${jobId}/summary`, {
       method: 'POST',
+      headers: { Origin: TEST_APP_ORIGIN },
       signal: controller.signal,
     });
     await vi.waitFor(() => {
