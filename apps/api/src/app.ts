@@ -1,4 +1,4 @@
-import { MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
+import { MAX_MEDIA_DURATION_SEC, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
 import express, { type Express } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -18,6 +18,7 @@ import { notFound } from './middleware/not-found';
 import { originCheck } from './middleware/origin-check';
 import { createRateLimits, type RateLimitsOptions } from './middleware/rate-limits';
 import { getRequestId, requestId } from './middleware/request-id';
+import { createConfigRouter } from './routes/config';
 import { createHealthRouter } from './routes/health';
 import { createJobsRouter } from './routes/jobs';
 
@@ -53,6 +54,8 @@ export interface AppOptions {
    * trusting it blindly would let any client pick its own IP and dodge the limits.
    */
   trustProxy?: boolean | number | string;
+  /** `MAX_MEDIA_DURATION_SEC`, reported by `GET /api/config` (the jobs enforce it themselves). */
+  maxMediaDurationSec?: number;
   /** Upload size limit of `POST /api/jobs`; tests lower it to check the 413 path. */
   maxUploadBytes?: number;
   /** Parent of the per-job temp dirs (`TEMP_DIR`). */
@@ -74,6 +77,7 @@ export function createApp({
   quota,
   rateLimits,
   trustProxy = false,
+  maxMediaDurationSec = MAX_MEDIA_DURATION_SEC,
   maxUploadBytes = MAX_SERVER_UPLOAD_BYTES,
   tempDir,
   sseHeartbeatMs,
@@ -100,6 +104,7 @@ export function createApp({
   app.use('/api', loadUser(auth.sessions, auth.access));
 
   app.use('/api', createHealthRouter({ version }));
+  app.use('/api', createConfigRouter({ maxMediaDurationSec }));
   app.use(
     '/api',
     createAuthRouter({

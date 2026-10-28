@@ -28,6 +28,8 @@ export interface PrepareUploadOptions {
   signal?: AbortSignal;
   /** Tests and the "server fallback" check switch browser extraction off. */
   canExtractInBrowser?: boolean;
+  /** The server's duration limit: browser extraction stops just past it. */
+  maxDurationSec?: number;
 }
 
 /**
@@ -41,6 +43,7 @@ export async function prepareUpload(
     onExtractProgress,
     signal,
     canExtractInBrowser = supportsBrowserExtraction(),
+    maxDurationSec,
   }: PrepareUploadOptions = {},
 ): Promise<PreparedUpload> {
   const plan = planUpload(file, { canExtractInBrowser });
@@ -59,6 +62,7 @@ export async function prepareUpload(
         const audio = await extractAudio(file, {
           ...(onExtractProgress && { onProgress: onExtractProgress }),
           ...(signal && { signal }),
+          ...(maxDurationSec !== undefined && { maxDurationSec }),
         });
         return { file: audio, extractedInBrowser: true };
       } catch (error) {

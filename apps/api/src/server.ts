@@ -40,6 +40,7 @@ if (mediaTools) {
 const jobs = createJobs({
   mediaTools,
   maxSegmentSec: env.TRANSCRIBE_SEGMENT_SEC,
+  maxDurationSec: env.MAX_MEDIA_DURATION_SEC,
   transcriptionProvider,
   llmProvider,
   llm,
@@ -81,6 +82,7 @@ const app = createApp({
     globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
   }),
   trustProxy: env.TRUST_PROXY,
+  maxMediaDurationSec: env.MAX_MEDIA_DURATION_SEC,
   tempDir: env.TEMP_DIR,
 });
 

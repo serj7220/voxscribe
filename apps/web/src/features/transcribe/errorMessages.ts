@@ -1,13 +1,26 @@
-import { MAX_MEDIA_DURATION_SEC, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
+import {
+  describeDurationLimit,
+  MAX_MEDIA_DURATION_SEC,
+  MAX_SERVER_UPLOAD_BYTES,
+} from '@voxscribe/shared';
 
 import { ApiRequestError, type ApiRequestErrorCode } from '../../api/client';
 import { FileTooLargeError } from '../media/prepare-upload';
 
-const MAX_DURATION_MIN = Math.floor(MAX_MEDIA_DURATION_SEC / 60);
-
 /** The size limit depends on the path (browser extraction or not), so the message takes it. */
 export function getFileTooLargeMessage(maxBytes: number): string {
   return `The file is too large. The limit is ${Math.floor(maxBytes / (1024 * 1024))} MB.`;
+}
+
+/** The duration limit is the server's (`GET /api/config`), so the message takes it. */
+export function getMediaTooLongMessage(maxDurationSec: number): string {
+  return `The recording is too long. The limit is ${describeDurationLimit(maxDurationSec)}.`;
+}
+
+/** What some messages depend on. */
+export interface MessageContext {
+  /** The server's duration limit; the shared hard limit when unknown. */
+  maxDurationSec?: number | undefined;
 }
 
 /**
@@ -22,7 +35,8 @@ const messages: Record<ApiRequestErrorCode, string> = {
   FILE_TOO_LARGE: getFileTooLargeMessage(MAX_SERVER_UPLOAD_BYTES),
   UNSUPPORTED_MEDIA_TYPE:
     'This file type is not supported. Choose an audio file (MP3, WAV, M4A, WebM, OGG, FLAC) or a video (MP4, MOV, WebM, MKV).',
-  MEDIA_TOO_LONG: `The recording is too long. The limit is ${MAX_DURATION_MIN} minutes.`,
+  // The default; `getMessageForCode` names the server's own limit when it is known.
+  MEDIA_TOO_LONG: getMediaTooLongMessage(MAX_MEDIA_DURATION_SEC),
   EXTRACTION_FAILED: 'Could not read the audio from this file. It may be damaged.',
   JOB_NOT_FOUND: 'This job no longer exists. Please upload the file again.',
   JOB_QUEUE_FULL: 'The server is busy right now. Please try again in a few minutes.',
@@ -45,7 +59,13 @@ const messages: Record<ApiRequestErrorCode, string> = {
   NETWORK_ERROR: 'Could not reach the server. Check your connection and try again.',
 };
 
-export function getMessageForCode(code: ApiRequestErrorCode): string {
+export function getMessageForCode(
+  code: ApiRequestErrorCode,
+  { maxDurationSec }: MessageContext = {},
+): string {
+  if (code === 'MEDIA_TOO_LONG' && maxDurationSec !== undefined) {
+    return getMediaTooLongMessage(maxDurationSec);
+  }
   return messages[code];
 }
 
@@ -67,9 +87,9 @@ export function getSummaryErrorMessage(error: unknown): string {
   return messages.INTERNAL_ERROR;
 }
 
-export function getTranscribeErrorMessage(error: unknown): string {
+export function getTranscribeErrorMessage(error: unknown, context: MessageContext = {}): string {
   if (error instanceof ApiRequestError) {
-    return messages[error.code];
+    return getMessageForCode(error.code, context);
   }
   // Raised in the browser before anything is uploaded.
   if (error instanceof FileTooLargeError) {
