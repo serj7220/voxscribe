@@ -282,6 +282,12 @@ _(Claude Code: add ideas here instead of implementing them.)_
   The README curl examples were run against a live API (fake providers, dev login).
   **Roadmap tick for M4 waits for the real run** — a separate `docs: mark M4 as done` commit, as
   for M2/M3.
+- **M4 closed without a manual check of the real providers** (developer's decision, 2026-11-06).
+  Google and Microsoft are verified by automated tests only (mocked `openid-client`, no network).
+  A real **GitHub sign-in fails** because of the `iss` parameter on the callback (RFC 9207,
+  authorization server issuer identification). **Not fixed:** in **M4b** the direct providers are
+  replaced by a central IdP (Auth0). Noted in `docs/auth-setup.md`. The Microsoft `xms_edov`
+  question for personal accounts (Phase 3 note) is moot for the same reason.
 - Phase 7: Google's console moved to "Google Auth Platform" (Branding / Audience / Clients) — the
   guide follows the new names. GitHub OAuth apps have one callback URL → production needs a
   second app (M5). Entra client secrets expire (6–24 months) — M5 runbook item.
