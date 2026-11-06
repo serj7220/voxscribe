@@ -207,7 +207,7 @@ choosing it, with "1 minute" in the message; without the variable, behaviour is 
 - [x] CSRF (Origin + SameSite) and rate limits in place, errors in the `ApiError` shape
 - [x] Dev-login mode works locally and is impossible in production
 - [x] The duration limit is configurable via `MAX_MEDIA_DURATION_SEC` and the browser uses the server's value
-- [ ] Fakes everywhere in tests; CI green; no tokens/codes/secrets in logs — CI to confirm on the PR
+- [x] Fakes everywhere in tests; CI green; no tokens/codes/secrets in logs
 - [x] `docs/auth-setup.md`, README (incl. curl examples), ADR-0007 and ADR-0008 in place
 
 ## Out of scope for M4
