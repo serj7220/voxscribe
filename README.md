@@ -5,8 +5,8 @@
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
-> jobs with live progress, behind sign-in with daily quotas; deployment is next — see the
-> [roadmap](#roadmap).
+> jobs with live progress, behind sign-in with daily quotas; one central identity provider and
+> deployment are next — see the [roadmap](#roadmap).
 
 ## Features
 
@@ -35,11 +35,13 @@ Upload a video or audio file — get a transcript, a translation or a summary in
   context ([ADR-0006](docs/adr/0006-transcription-segments.md))
 - Long transcripts are translated in chunks, in parallel, and joined back in order
   ([ADR-0003](docs/adr/0003-llm-step-chunking-and-prompts.md))
-- **Sign-in with Google, GitHub or Microsoft** through the app's own backend-for-frontend: the
-  server runs the OAuth / OpenID Connect flow (PKCE, state, nonce) and the browser only gets an
-  httpOnly session cookie — no tokens in JavaScript. Only verified emails, an email allowlist and
-  an admin role ([ADR-0007](docs/adr/0007-bff-oidc-cookie-sessions.md), setup:
-  [`docs/auth-setup.md`](docs/auth-setup.md))
+- **Sign-in through the app's own backend-for-frontend**: the server runs the OAuth / OpenID
+  Connect flow (PKCE, state, nonce) and the browser only gets an httpOnly session cookie — no
+  tokens in JavaScript. Only verified emails, an email allowlist and an admin role
+  ([ADR-0007](docs/adr/0007-bff-oidc-cookie-sessions.md)). Adapters for Google, GitHub and
+  Microsoft exist but are not verified against the real services (GitHub has a known issue); M4b
+  replaces them with one identity provider (Auth0). Locally, a dev login works without any
+  provider ([`docs/auth-setup.md`](docs/auth-setup.md))
 - **Budget protection**: a daily quota per user in minutes of audio, a server-wide daily cap, rate
   limits, and every check runs before a paid call. Each job is private to its owner
   ([ADR-0008](docs/adr/0008-budget-protection.md))
@@ -172,7 +174,9 @@ variable. Why providers sit behind an interface:
 
 Each provider turns on when its client id and secret are set in `.env`; any combination works,
 and none at all is fine with the dev login. Registering the apps step by step, including the
-Microsoft optional claims the server needs: [`docs/auth-setup.md`](docs/auth-setup.md).
+Microsoft optional claims the server needs: [`docs/auth-setup.md`](docs/auth-setup.md). The
+direct providers were not checked against the real services, and a real GitHub sign-in currently
+fails (see the guide's status note); M4b replaces them with Auth0.
 
 ```sh
 GOOGLE_CLIENT_ID=…            GOOGLE_CLIENT_SECRET=…
@@ -334,7 +338,8 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M2** Languages & modes — translation and summary
 - [x] **M3** Video, async jobs, SSE progress
 - [x] **M3.1** Summarize a finished result
-- [ ] **M4** SSO & budget protection
+- [x] **M4** SSO & budget protection
+- [ ] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
 - [ ] **M5** First deploy + CD
 - [ ] **M6** Audit log & admin
 - [ ] **M7** UX & demo mode
