@@ -1,15 +1,25 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, type RouteObject } from 'react-router';
 
 import { HomePage } from '../pages/HomePage';
+import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { RequireAuth } from './RequireAuth';
 import { RootLayout } from './RootLayout';
 
-export const router = createBrowserRouter([
+/** Exported for tests, which mount the same tree in a memory router. */
+export const routes: RouteObject[] = [
   {
     Component: RootLayout,
     children: [
-      { index: true, Component: HomePage },
+      { path: 'login', Component: LoginPage },
+      {
+        // Everything inside needs a signed-in, allowed user.
+        Component: RequireAuth,
+        children: [{ index: true, Component: HomePage }],
+      },
       { path: '*', Component: NotFoundPage },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

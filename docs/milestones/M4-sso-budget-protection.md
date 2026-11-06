@@ -258,3 +258,22 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Phase 4: the job log line now has `ownerId` (needed by the M6 audit log).
 - Phase 3: discovery is lazy (first sign-in) and retried after a failure; the server starts even if
   a provider is down. A provider with half its credentials set fails the env check at startup.
+- Phase 6 (decided): the route guard is a **`<RequireAuth>` layout route**, not a loader. It renders
+  from the `me` query, so it also reacts after navigation: a 401 invalidates `me`, the refetch says
+  "nobody", the guard redirects. A loader runs only on navigation and would need a manual
+  `router.revalidate()` for that. Cost: a short "Loading…" on the very first render.
+- Phase 6 (decided, deviation): "any 401 invalidates `me`" lives in the QueryClient's
+  `QueryCache`/`MutationCache` `onError` (`app/query-client.ts`), not in `api/client.ts` — `apiFetch`
+  stays free of React Query, and the XHR upload goes through the same path. Also on
+  `NOT_ALLOWED` (removed from the allowlist) and `QUOTA_EXCEEDED` (stale quota). **[template]**
+- Phase 6 (deviation): provider buttons are plain `<a href="/api/auth/login/…">` links instead of
+  `window.location.assign` — the same full page load, works without JS and with "open in new tab".
+- Phase 6 (done): the browser's quota pre-check reads the recording's length (the same metadata
+  probe as the duration check) and refuses it when it is longer than the minutes left (+ 6 s for
+  the server's rounding to 0.1 min); an unknown length is refused only at 0 min left. The `me`
+  query is refetched after every finished job, so the header's quota stays current.
+- Phase 6: the `returnTo` rule exists twice (api `safeReturnTo` with a URL parse, web a simpler
+  copy) — shared has no `URL` type (no DOM/Node lib). Could move once shared gets a lib for it.
+- Phase 6: signing out while a job runs leaves the job running on the server (the stream is closed).
+  Fine for one user; M7 could cancel it or warn first.
+- Phase 6: main web chunk 508.9 → 519.1 kB (see the Phase 5 note on code splitting).

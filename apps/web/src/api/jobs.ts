@@ -11,6 +11,7 @@ import {
 import { useEffect, useRef } from 'react';
 import { z } from 'zod';
 
+import { meQueryKey } from './auth';
 import { apiFetch } from './client';
 import { type UploadProgress, uploadWithProgress } from './upload';
 
@@ -143,6 +144,8 @@ export function useJobEvents(jobId: string | undefined): void {
       queryClient.setQueryData<JobSnapshot>(key, (job) => applyJobEvent(job, event));
       if (event.type === 'completed' || event.type === 'failed' || event.type === 'cancelled') {
         source.close();
+        // The job's minutes are now charged (or refunded): the header shows the new quota.
+        void queryClient.invalidateQueries({ queryKey: meQueryKey });
       }
     });
     source.addEventListener('error', () => {
