@@ -6,6 +6,13 @@ when both its client id and secret are set in `.env`. With none configured, loca
 on the dev login (`AUTH_MODE=dev`). Why it is built this way:
 [ADR-0007](adr/0007-bff-oidc-cookie-sessions.md).
 
+> **Status (M4):** the direct providers were **not checked against the real services.** Google
+> and Microsoft are covered by automated tests only (mocked `openid-client`, no network). A real
+> **GitHub sign-in fails**: GitHub's callback carries an `iss` parameter (RFC 9207, authorization
+> server issuer identification), and the token exchange is refused because of it. Not fixed on
+> purpose — in **M4b** the direct providers are replaced by a central identity provider (Auth0).
+> Until then, use the dev login (`AUTH_MODE=dev`) locally.
+
 This guide registers the apps for **local development** (`http://localhost:5173`). Production
 (M5) needs its own redirect URIs — `https://<your domain>/api/auth/callback/<provider>` — and, for
 GitHub, its own app.
@@ -78,6 +85,9 @@ GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**:
    GITHUB_CLIENT_ID=Ov23…
    GITHUB_CLIENT_SECRET=…
    ```
+
+**Known issue:** the sign-in currently fails at the callback because of the `iss` parameter
+GitHub adds (RFC 9207) — see the status note at the top. Not fixed; replaced in M4b.
 
 GitHub is plain OAuth 2.0, not OpenID Connect: there is no id_token. The API reads the profile
 (`GET /user`) and the **primary** email with its `verified` flag (`GET /user/emails`, scope

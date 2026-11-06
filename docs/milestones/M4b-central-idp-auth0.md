@@ -1,0 +1,137 @@
+# M4b — Central identity provider (Auth0)
+
+**Goal:** sign-in moves out of VoxScribe into a central IdP — **Auth0**. The user clicks "Sign in", lands on
+Auth0's hosted Universal Login with **"Continue with Google" and an email + password form on one page**,
+and comes back signed in. VoxScribe talks to the IdP through **one generic OIDC provider**, so the same
+setup serves future apps and the IdP can later be swapped (e.g. self-hosted on the VPS) by changing env
+only. Direct Google / GitHub / Microsoft adapters from M4 are removed.
+
+**What stays from M4:** the BFF, `iron-session` cookie, Origin check, allowlist + roles, quotas, rate limits,
+job ownership, dev-login. **Authentication** moves to the IdP; **authorization** stays in VoxScribe.
+
+**Branch:** `feature/m4b-central-idp-auth0` → PR into `main`.
+
+Work in the phases below. **After each phase stop, show a short summary of what was created and why,
+run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+
+**Rules (unchanged):** tests and CI never call real providers; use current `openid-client` v6 docs, not memory.
+
+---
+
+## Phase 1 — Generic OIDC provider (`apps/api`, `@voxscribe/shared`)
+
+- `src/auth/providers/oidc.ts` — `createOidcProvider({ issuer, clientId, clientSecret, label })`:
+  - **discovery** from `OIDC_ISSUER` (`/.well-known/openid-configuration`); never hand-build the issuer —
+    Auth0's issuer ends with `/`, and the `iss` check must match the discovered value exactly
+  - Authorization Code + **PKCE + state + nonce**, scope `openid email profile`
+  - identity from the verified id_token: `sub`, `email`, `email_verified`, `name`, `picture`; keep the `sid` claim
+    if present (needed for logout, Phase 2)
+  - optional `authorizationParams` passthrough (used for `screen_hint` / `connection` in Phase 2)
+- `config/env.ts` — add `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (all three or none — startup error
+  naming the missing one), `OIDC_PROVIDER_LABEL` (default `Auth0`).
+- `@voxscribe/shared` — `AuthProviderIdSchema`: `'oidc' | 'dev'`.
+- Redirect URI = `<APP_ORIGIN>/api/auth/callback/oidc`.
+- Tests (mocked `openid-client` / mocked discovery, no network): identity mapping; `iss` mismatch rejected;
+  nonce mismatch rejected; missing `email` rejected; config validation (partial triple fails).
+
+**Check:** `pnpm nx run api:test` passes.
+
+## Phase 2 — Login, signup, unverified email, logout
+
+- **Unverified email** (new email/password users until they click the Auth0 link): **no session**, redirect to
+  `/login?error=EMAIL_NOT_VERIFIED`. Add `EMAIL_NOT_VERIFIED` to `ApiErrorCode`.
+- **Signup entry:** `GET /api/auth/login/oidc?intent=signup` adds `screen_hint=signup` to the authorize request.
+  Verify in the current Auth0 docs that Universal Login still honours it; if not, drop the param and note it
+  (the hosted page has its own "Sign up" link anyway).
+- **Logout = our session + the IdP session.** Otherwise the next "Sign in" silently reuses the Auth0 session and the
+  user can't switch accounts. `POST /api/auth/logout` clears our cookie and returns `200 { redirectTo }` with the
+  IdP's `end_session_endpoint` (from discovery) + `client_id` + `post_logout_redirect_uri=<APP_ORIGIN>/login`
+  (+ `logout_hint=<sid>` when we have the `sid`, which avoids Auth0's logout confirmation prompt).
+  **Don't store the id_token** just for `id_token_hint`; check the Auth0 logout docs and explain the choice.
+  No `end_session_endpoint` (e.g. dev-login) → `redirectTo: '/login'`.
+- **One person, two login methods:** Google and email/password with the same email are **two different Auth0 users**
+  (different `sub`). Keep `user.id` = `oidc:<sub>`, but **key the daily quota by the verified email** (lowercase),
+  so two login methods don't double the quota. Account linking in Auth0 → Follow-ups.
+- Tests: unverified → redirect with `EMAIL_NOT_VERIFIED` and no cookie; `intent=signup` adds the param;
+  logout returns the correct URL and clears the cookie; quota shared across two `sub`s with one email.
+
+**Check:** `pnpm nx run api:test` passes.
+
+## Phase 3 — Remove direct providers
+
+- Delete the Google, GitHub and Microsoft adapters, their env vars, tests and `.env.example` entries.
+  (The direct GitHub login also broke on GitHub's RFC 9207 `iss` parameter — note it in the ADR as one more reason
+  to rely on one maintained IdP connection.)
+- Keep the `AuthProvider` interface, the dev provider and the provider registry.
+- Replace `docs/auth-setup.md` with `docs/auth0-setup.md` (Phase 5 content).
+- Check nothing else references the removed providers (`rg -i "google|github|microsoft" apps packages docs`).
+
+**Check:** `pnpm lint`, `typecheck`, `test`, `build` — green.
+
+## Phase 4 — Web: login page and logout
+
+- `LoginPage.tsx` — VoxScribe logo/name, one primary **"Sign in"** button and a secondary **"Create account"**
+  (`?intent=signup`); full-page navigation as in M4. Dev-login form still shown in dev mode.
+  Friendly messages for `?error=` — `EMAIL_NOT_VERIFIED`: "Confirm your email with the link Auth0 sent you, then sign in again."
+- Optional UX: an anonymous user opening a protected page goes **straight** to Auth0 (skip our login page);
+  our `/login` stays for errors, signup and after logout. Pick one behaviour and explain.
+- Logout: `POST /api/auth/logout` → `window.location.assign(redirectTo)`.
+- Tests (RTL): buttons build the right URLs (incl. `returnTo`); error messages; logout navigates to `redirectTo`.
+
+**Check:** with `AUTH_MODE=dev` everything still works without Auth0.
+
+## Phase 5 — Auth0 setup (developer) + real run + docs
+
+Claude Code first writes **`docs/auth0-setup.md`** with these steps; the developer then follows it:
+
+1. **Tenant:** sign up at auth0.com; region **UK or EU** (data stays in Europe). The tenant name **can't be changed**
+   and will serve all future apps — choose a personal/brand name, not `voxscribe`.
+2. **Application:** Applications → Create → **Regular Web Application** `VoxScribe (dev)`.
+   - Allowed Callback URLs: `http://localhost:5173/api/auth/callback/oidc`
+   - Allowed Logout URLs: `http://localhost:5173/login`
+   - Allowed Web Origins / CORS: empty (the browser never calls Auth0 directly)
+   - Copy **Domain**, **Client ID**, **Client Secret** → `.env`: `OIDC_ISSUER=https://<domain>/`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`
+3. **Connections** (app → Connections tab): enable **Username-Password-Authentication** and **google-oauth2**; nothing else.
+4. **Google:** for local dev the Auth0 **developer keys** are fine. They are test-only (no SSO, no custom domain,
+   Auth0 branding on Google's consent screen). For production (M5): own Google OAuth client with redirect URI
+   `https://<auth0 domain>/login/callback`.
+5. **Email:** the built-in provider is test-only — 10 emails/min, sender `no-reply@auth0user.net`, no custom templates.
+   Enough for dev; for production (M5) connect an external provider (e.g. Resend, SendGrid, Mailgun, Amazon SES).
+6. **Branding:** Universal Login → logo and colours (optional).
+7. **Email verification:** keep verification emails on; VoxScribe refuses unverified emails.
+
+- **Manual check:** Google sign-in; email/password signup → verification email → before clicking: `EMAIL_NOT_VERIFIED`,
+  after: signed in; an email outside the allowlist → NotAllowed; logout → next sign-in asks for the account again;
+  `returnTo` works.
+- `README.md` — auth section rewritten (Auth0 Universal Login, env, link to `docs/auth0-setup.md`).
+- `docs/adr/00NN-central-idp-auth0.md` (next free number) — why a central IdP (no passwords in our apps, one login
+  for all apps, real SSO); why Auth0 (free tier, recognisability, Universal Login) vs Logto/Zitadel/self-hosted;
+  generic OIDC adapter as the exit path to a VPS-hosted IdP; what moves (authentication) and what stays (authorization).
+  Mark the M4 BFF ADR as **amended** (BFF and cookie sessions stay, direct providers removed).
+- Mark M4b as done in the README roadmap.
+
+---
+
+## Definition of Done
+
+- [ ] "Sign in" → Auth0 Universal Login with Google + email/password on one page → back in VoxScribe
+- [ ] Signup with email/password works; unverified email can't get a session and sees a clear message
+- [ ] Logout ends both our session and the Auth0 session
+- [ ] One generic OIDC provider; swapping the IdP needs only env changes
+- [ ] Direct Google/GitHub/Microsoft code and env are gone
+- [ ] Allowlist, roles, quota (by verified email), ownership, rate limits work as in M4
+- [ ] Fakes in tests; CI green; no tokens/codes/secrets in logs
+- [ ] `docs/auth0-setup.md`, README and the new ADR in place
+
+## Out of scope for M4b
+
+Production tenant/application, own Google client, external email provider and custom domain (M5),
+account linking, MFA, Auth0 configuration as code (Deploy CLI / Terraform).
+
+## Follow-ups
+
+_(Claude Code: add ideas here instead of implementing them.)_
+
+- M5: `VoxScribe (prod)` application with production URLs, own Google OAuth client, external email provider,
+  optional custom domain `login.<domain>` (Auth0 free plan allows one, needs card verification).
+- Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).
