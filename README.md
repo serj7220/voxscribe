@@ -5,7 +5,8 @@
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
-> jobs with live progress; sign-in and deployment are coming next — see the [roadmap](#roadmap).
+> jobs with live progress, behind sign-in with daily quotas; deployment is next — see the
+> [roadmap](#roadmap).
 
 ## Features
 
@@ -34,6 +35,14 @@ Upload a video or audio file — get a transcript, a translation or a summary in
   context ([ADR-0006](docs/adr/0006-transcription-segments.md))
 - Long transcripts are translated in chunks, in parallel, and joined back in order
   ([ADR-0003](docs/adr/0003-llm-step-chunking-and-prompts.md))
+- **Sign-in with Google, GitHub or Microsoft** through the app's own backend-for-frontend: the
+  server runs the OAuth / OpenID Connect flow (PKCE, state, nonce) and the browser only gets an
+  httpOnly session cookie — no tokens in JavaScript. Only verified emails, an email allowlist and
+  an admin role ([ADR-0007](docs/adr/0007-bff-oidc-cookie-sessions.md), setup:
+  [`docs/auth-setup.md`](docs/auth-setup.md))
+- **Budget protection**: a daily quota per user in minutes of audio, a server-wide daily cap, rate
+  limits, and every check runs before a paid call. Each job is private to its owner
+  ([ADR-0008](docs/adr/0008-budget-protection.md))
 - One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API;
   every job event is validated with the shared schema on both sides
 - Friendly error messages for unsupported or too large files, invalid options, provider failures
@@ -42,7 +51,6 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 
 ## Planned features
 
-- Sign-in via SSO (OpenID Connect) and budget protection for paid AI calls
 - Structured audit log of usage and an admin view
 
 ## Tech stack
@@ -61,6 +69,7 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 | Media     | ffmpeg.wasm (single-threaded core) in the browser, ffmpeg on the server                 |
 | Progress  | Server-Sent Events, in-memory job queue                                                 |
 | AI        | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API for translation and summaries |
+| Auth      | `openid-client` (OIDC / OAuth 2.0), `iron-session` cookies, `express-rate-limit`        |
 
 \* Planned, not implemented yet.
 
@@ -79,6 +88,7 @@ packages/
 docs/
   adr/        Architecture Decision Records
   milestones/ Milestone specs
+  auth-setup.md  Registering the Google / GitHub / Microsoft sign-in apps
 ```
 
 The web app and the API are served from one origin: the SPA calls `/api/*`. In development, Vite
@@ -119,7 +129,16 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open http://localhost:5173, pick an audio or video file, a mode and the languages, and submit. The
+Before the first run, fill in two things in `.env`:
+
+- `SESSION_SECRET` — at least 32 characters:
+  `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`
+- `ALLOWED_EMAILS` (or `ADMIN_EMAILS`) — your email. With empty lists nobody may use the app.
+
+Open http://localhost:5173 and sign in. Out of the box `AUTH_MODE=dev` offers a **dev login**:
+any email and name, no provider — the allowlist and the admin rules still apply, so the "no
+access" page and the admin role can be tried with other emails. Real providers are optional; see
+[Sign-in](#sign-in). Then pick an audio or video file, a mode and the languages, and submit. The
 API itself runs on http://localhost:3000.
 
 Out of the box `.env` uses **fake** providers for both steps: no API keys, no network, no cost.
@@ -149,16 +168,55 @@ If a real provider is selected without its key, the API refuses to start and nam
 variable. Why providers sit behind an interface:
 [ADR-0002](docs/adr/0002-ai-providers-behind-interfaces.md).
 
+### Sign-in
+
+Each provider turns on when its client id and secret are set in `.env`; any combination works,
+and none at all is fine with the dev login. Registering the apps step by step, including the
+Microsoft optional claims the server needs: [`docs/auth-setup.md`](docs/auth-setup.md).
+
+```sh
+GOOGLE_CLIENT_ID=…            GOOGLE_CLIENT_SECRET=…
+GITHUB_CLIENT_ID=…            GITHUB_CLIENT_SECRET=…
+MICROSOFT_CLIENT_ID=…         MICROSOFT_CLIENT_SECRET=…     # MICROSOFT_TENANT=common
+```
+
+The redirect URI is `<APP_ORIGIN>/api/auth/callback/<provider>` — in development
+`http://localhost:5173/…`, through the Vite proxy, so the browser sees one origin as in
+production. `AUTH_MODE=dev` is refused when `NODE_ENV=production`.
+
+Who may do what:
+
+- **Allowed** users (`ALLOWED_EMAILS`, `ALLOWED_EMAIL_DOMAINS`) get `DAILY_MINUTES_PER_USER`
+  minutes of audio per UTC day; the header shows what's left.
+- **Admins** (`ADMIN_EMAILS`) are always allowed and have no personal limit.
+- `GLOBAL_DAILY_MINUTES` caps everyone together, admins included.
+- Everyone else can sign in but sees "No access yet" with the email they used.
+
+Usage is kept in memory: a restart forgets today's minutes (M6 rebuilds them from the audit log).
+
 ### API
 
-| Method & path                | Does                                                        | Success               |
-| ---------------------------- | ----------------------------------------------------------- | --------------------- |
-| `GET /api/health`            | Liveness and version                                        | `200`                 |
-| `POST /api/jobs`             | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`       |
-| `GET /api/jobs/:id`          | Current state of the job (`JobSnapshot`)                    | `200`                 |
-| `GET /api/jobs/:id/events`   | Live events: `snapshot` first, then stages, then the result | `text/event-stream`   |
-| `DELETE /api/jobs/:id`       | Cancel the job (a finished job stays as it is)              | `204`                 |
-| `POST /api/jobs/:id/summary` | Summarize a finished transcript or translation (no body)    | `200 SummaryResponse` |
+| Method & path                      | Does                                                        | Success               |
+| ---------------------------------- | ----------------------------------------------------------- | --------------------- |
+| `GET /api/health`                  | Liveness and version                                        | `200`                 |
+| `GET /api/config`                  | The server's limits (`maxMediaDurationSec`)                 | `200 ConfigResponse`  |
+| `GET /api/me`                      | Who is signed in (`user: null` if nobody) and today's quota | `200 MeResponse`      |
+| `GET /api/auth/providers`          | The sign-in options this server has                         | `200`                 |
+| `GET /api/auth/login/:provider`    | Start a sign-in (`?returnTo=/path`) — a browser navigation  | `302` to the provider |
+| `GET /api/auth/callback/:provider` | The provider's redirect back; sets the session cookie       | `302` to `returnTo`   |
+| `POST /api/auth/logout`            | Clear the session                                           | `204`                 |
+| `POST /api/auth/dev-login`         | `{ email, name }` → a session without a provider (dev only) | `200 MeResponse`      |
+| `POST /api/jobs`                   | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`       |
+| `GET /api/jobs/:id`                | Current state of the job (`JobSnapshot`)                    | `200`                 |
+| `GET /api/jobs/:id/events`         | Live events: `snapshot` first, then stages, then the result | `text/event-stream`   |
+| `DELETE /api/jobs/:id`             | Cancel the job (a finished job stays as it is)              | `204`                 |
+| `POST /api/jobs/:id/summary`       | Summarize a finished transcript or translation (no body)    | `200 SummaryResponse` |
+
+The `/api/jobs*` routes need a session of an allowed user (`401 UNAUTHENTICATED`,
+`403 NOT_ALLOWED`), and a job is visible only to its owner — anyone else gets `404`. Every
+`POST` / `DELETE` must come from the app's own origin: the server compares `Origin` with
+`APP_ORIGIN` (`403 CSRF_REJECTED`), on top of the `SameSite=Lax` cookie. A browser sends
+`Origin` by itself; curl needs it spelled out.
 
 `POST /api/jobs` takes multipart form data: `file`, plus the optional text fields `sourceLang` (a
 language code or `auto`, default `auto`), `mode` (`transcript` | `translation` | `summary`, default
@@ -168,10 +226,19 @@ Recordings longer than `TRANSCRIBE_SEGMENT_SEC` (10 minutes) are split into segm
 and transcribed one after another — the stream then reports `progress` events for `transcribing`
 ([ADR-0006](docs/adr/0006-transcription-segments.md)).
 
+With curl (POSIX shell; on Windows use Git Bash or `curl.exe` with the quotes escaped), sign in
+with the dev login into a cookie jar first:
+
 ```sh
-curl -F "file=@talk.mp3" -F "mode=summary" -F "targetLang=ru" http://localhost:5173/api/jobs
+APP=http://localhost:5173
+curl -c jar.txt -H "Origin: $APP" -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","name":"You"}' $APP/api/auth/dev-login
+# → {"user":{"id":"dev:you@example.com",…,"allowed":true}}
+
+curl -b jar.txt -H "Origin: $APP" \
+  -F "file=@talk.mp3" -F "mode=summary" -F "targetLang=ru" $APP/api/jobs
 # → {"jobId":"…"}
-curl -N http://localhost:5173/api/jobs/<jobId>/events
+curl -b jar.txt -N $APP/api/jobs/<jobId>/events
 # data: {"type":"snapshot","job":{…}}
 # data: {"type":"stage","stage":"transcribing"}
 # data: {"type":"stage","stage":"summarizing"}
@@ -185,45 +252,61 @@ asking again answers at once without a new Claude call. `409 SUMMARY_NOT_AVAILAB
 is running or when its result already is a summary; `404 JOB_NOT_FOUND` after it has expired.
 
 ```sh
-curl -X POST http://localhost:5173/api/jobs/<jobId>/summary
+curl -b jar.txt -H "Origin: $APP" -X POST $APP/api/jobs/<jobId>/summary
 # → {"lang":"ru","summary":"…","model":"claude-sonnet-5","usage":{…},"processingMs":…}
 ```
 
 Errors use one shape, `{ error: { code, message, requestId } }`. Problems with the request (invalid
-options, unsupported type, too large, server busy) are answered before a job is created
+options, unsupported type, too large, server busy, no minutes left — `429 QUOTA_EXCEEDED`, too
+many requests — `429 RATE_LIMITED`) are answered before a job is created
 (`VALIDATION_ERROR` comes with a `details` list of `{ field, message }`). Problems found during
-processing (`MEDIA_TOO_LONG`, `EXTRACTION_FAILED`, `MEDIA_REJECTED` when the transcription
-provider refuses the audio, other provider errors) end the job with a `failed` event carrying the
-same error object.
+processing (`MEDIA_TOO_LONG`, `QUOTA_EXCEEDED` when the recording is longer than the minutes
+left, `EXTRACTION_FAILED`, `MEDIA_REJECTED` when the transcription provider refuses the audio,
+other provider errors) end the job with a `failed` event carrying the same error object.
 
 ### Environment variables
 
 Read by the API from the root `.env` and validated at startup (the process exits on invalid values).
 
-| Variable                  | Default             | Description                                                              |
-| ------------------------- | ------------------- | ------------------------------------------------------------------------ |
-| `PORT`                    | `3000`              | API port                                                                 |
-| `LOG_LEVEL`               | `info`              | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` |
-| `NODE_ENV`                | `development`       | `production` switches logs from pretty output to JSON                    |
-| `TRANSCRIPTION_PROVIDER`  | `openai`\*\*        | `openai` or `fake`                                                       |
-| `OPENAI_API_KEY`          | —                   | Required when `TRANSCRIPTION_PROVIDER=openai`                            |
-| `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-transcribe` | OpenAI speech-to-text model                                              |
-| `TRANSCRIBE_TIMEOUT_MS`   | `120000`            | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT` |
-| `TRANSCRIBE_SEGMENT_SEC`  | `600`               | Longer audio is split into segments of at most this length (max 1380)    |
-| `LLM_PROVIDER`            | `anthropic`\*\*     | `anthropic` or `fake`                                                    |
-| `ANTHROPIC_API_KEY`       | —                   | Required when `LLM_PROVIDER=anthropic`                                   |
-| `ANTHROPIC_MODEL`         | `claude-sonnet-5`   | Claude model for translation and summaries                               |
-| `LLM_TIMEOUT_MS`          | `120000`            | Timeout of one LLM call                                                  |
-| `LLM_MAX_OUTPUT_TOKENS`   | `8000`              | Output cap per LLM call; hitting it is an error, not a truncated result  |
-| `TRANSLATION_CHUNK_CHARS` | `12000`             | Max characters of transcript per translation call                        |
-| `TRANSLATION_CONCURRENCY` | `3`                 | Translation calls running in parallel (1–10)                             |
-| `FFMPEG_PATH`             | `ffmpeg`            | ffmpeg binary (a name on PATH or a full path)                            |
-| `FFPROBE_PATH`            | `ffprobe`           | ffprobe binary                                                           |
-| `TEMP_DIR`                | OS temp dir         | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)          |
-| `MAX_CONCURRENT_JOBS`     | `2`                 | Jobs processed at the same time                                          |
-| `MAX_QUEUED_JOBS`         | `10`                | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue) |
-| `JOB_TTL_MS`              | `1800000`           | How long a finished job and its result stay readable                     |
-| `FAKE_DELAY_MS`           | `0`                 | Simulated latency of every fake provider call                            |
+| Variable                          | Default                 | Description                                                               |
+| --------------------------------- | ----------------------- | ------------------------------------------------------------------------- |
+| `PORT`                            | `3000`                  | API port                                                                  |
+| `LOG_LEVEL`                       | `info`                  | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`  |
+| `NODE_ENV`                        | `development`           | `production` switches logs from pretty output to JSON                     |
+| `APP_ORIGIN`                      | `http://localhost:5173` | The browser's origin: CSRF check and callback URLs (https in production)  |
+| `SESSION_SECRET`                  | —                       | Required, ≥ 32 characters; encrypts the session cookie                    |
+| `SESSION_TTL_HOURS`               | `168`                   | Session lifetime                                                          |
+| `AUTH_MODE`                       | `oidc`                  | `dev` adds the dev login; refused in production                           |
+| `ALLOWED_EMAILS`                  | —                       | Comma list of allowed emails (empty = nobody)                             |
+| `ALLOWED_EMAIL_DOMAINS`           | —                       | Comma list of allowed domains (exact match)                               |
+| `ADMIN_EMAILS`                    | —                       | Comma list of admins: always allowed, no personal limit                   |
+| `GOOGLE_CLIENT_ID` / `_SECRET`    | —                       | Google sign-in; both or neither                                           |
+| `GITHUB_CLIENT_ID` / `_SECRET`    | —                       | GitHub sign-in; both or neither                                           |
+| `MICROSOFT_CLIENT_ID` / `_SECRET` | —                       | Microsoft sign-in; both or neither                                        |
+| `MICROSOFT_TENANT`                | `common`                | `common`, `organizations`, `consumers` or a tenant id / domain            |
+| `DAILY_MINUTES_PER_USER`          | `30`                    | Minutes of audio per user per UTC day (0 = admins only)                   |
+| `GLOBAL_DAILY_MINUTES`            | `180`                   | Minutes of audio per UTC day for everyone together, admins included       |
+| `TRUST_PROXY`                     | `false`                 | Express `trust proxy` behind a reverse proxy (client IPs for rate limits) |
+| `MAX_MEDIA_DURATION_SEC`          | `3600`                  | Longest recording (1–3600 s); the browser reads it from `GET /api/config` |
+| `TRANSCRIPTION_PROVIDER`          | `openai`\*\*            | `openai` or `fake`                                                        |
+| `OPENAI_API_KEY`                  | —                       | Required when `TRANSCRIPTION_PROVIDER=openai`                             |
+| `OPENAI_TRANSCRIBE_MODEL`         | `gpt-4o-transcribe`     | OpenAI speech-to-text model                                               |
+| `TRANSCRIBE_TIMEOUT_MS`           | `120000`                | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT`  |
+| `TRANSCRIBE_SEGMENT_SEC`          | `600`                   | Longer audio is split into segments of at most this length (max 1380)     |
+| `LLM_PROVIDER`                    | `anthropic`\*\*         | `anthropic` or `fake`                                                     |
+| `ANTHROPIC_API_KEY`               | —                       | Required when `LLM_PROVIDER=anthropic`                                    |
+| `ANTHROPIC_MODEL`                 | `claude-sonnet-5`       | Claude model for translation and summaries                                |
+| `LLM_TIMEOUT_MS`                  | `120000`                | Timeout of one LLM call                                                   |
+| `LLM_MAX_OUTPUT_TOKENS`           | `8000`                  | Output cap per LLM call; hitting it is an error, not a truncated result   |
+| `TRANSLATION_CHUNK_CHARS`         | `12000`                 | Max characters of transcript per translation call                         |
+| `TRANSLATION_CONCURRENCY`         | `3`                     | Translation calls running in parallel (1–10)                              |
+| `FFMPEG_PATH`                     | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
+| `FFPROBE_PATH`                    | `ffprobe`               | ffprobe binary                                                            |
+| `TEMP_DIR`                        | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
+| `MAX_CONCURRENT_JOBS`             | `2`                     | Jobs processed at the same time                                           |
+| `MAX_QUEUED_JOBS`                 | `10`                    | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue)  |
+| `JOB_TTL_MS`                      | `1800000`               | How long a finished job and its result stay readable                      |
+| `FAKE_DELAY_MS`                   | `0`                     | Simulated latency of every fake provider call                             |
 
 \*\* `.env.example` sets `fake` for local runs. The code defaults are the real providers, so a
 production server with a missing setting fails at startup instead of silently returning fake output.

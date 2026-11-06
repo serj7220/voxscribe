@@ -277,3 +277,11 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Phase 6: signing out while a job runs leaves the job running on the server (the stream is closed).
   Fine for one user; M7 could cancel it or warn first.
 - Phase 6: main web chunk 508.9 → 519.1 kB (see the Phase 5 note on code splitting).
+- Phase 7 (docs done): `docs/auth-setup.md`, ADR-0007, ADR-0008, README (features, Sign-in
+  section, auth routes in the API table, curl examples with a cookie jar + `Origin`, env table).
+  The README curl examples were run against a live API (fake providers, dev login).
+  **Roadmap tick for M4 waits for the real run** — a separate `docs: mark M4 as done` commit, as
+  for M2/M3.
+- Phase 7: Google's console moved to "Google Auth Platform" (Branding / Audience / Clients) — the
+  guide follows the new names. GitHub OAuth apps have one callback URL → production needs a
+  second app (M5). Entra client secrets expire (6–24 months) — M5 runbook item.
