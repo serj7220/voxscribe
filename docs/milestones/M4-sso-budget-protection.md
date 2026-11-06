@@ -197,15 +197,18 @@ choosing it, with "1 minute" in the message; without the variable, behaviour is 
 
 ## Definition of Done
 
-- [ ] Sign-in works with every configured provider; tokens never reach the browser
-- [ ] PKCE + state (+ nonce for OIDC) on every login; `returnTo` cannot redirect off-site
-- [ ] Only verified emails; allowlist + admin roles work; non-allowed users see a clear page
-- [ ] Jobs are private to their owner; quota and global cap are enforced before any upstream call
-- [ ] CSRF (Origin + SameSite) and rate limits in place, errors in the `ApiError` shape
-- [ ] Dev-login mode works locally and is impossible in production
-- [ ] The duration limit is configurable via `MAX_MEDIA_DURATION_SEC` and the browser uses the server's value
-- [ ] Fakes everywhere in tests; CI green; no tokens/codes/secrets in logs
-- [ ] `docs/auth-setup.md`, README (incl. curl examples), ADR-0007 and ADR-0008 in place
+- [ ] Sign-in works with every configured provider — **not checked with the real services**:
+      Google/Microsoft by tests only, GitHub fails on the callback's `iss` (RFC 9207); replaced by
+      a central IdP in M4b (see Follow-ups)
+- [x] Tokens never reach the browser
+- [x] PKCE + state (+ nonce for OIDC) on every login; `returnTo` cannot redirect off-site
+- [x] Only verified emails; allowlist + admin roles work; non-allowed users see a clear page
+- [x] Jobs are private to their owner; quota and global cap are enforced before any upstream call
+- [x] CSRF (Origin + SameSite) and rate limits in place, errors in the `ApiError` shape
+- [x] Dev-login mode works locally and is impossible in production
+- [x] The duration limit is configurable via `MAX_MEDIA_DURATION_SEC` and the browser uses the server's value
+- [ ] Fakes everywhere in tests; CI green; no tokens/codes/secrets in logs — CI to confirm on the PR
+- [x] `docs/auth-setup.md`, README (incl. curl examples), ADR-0007 and ADR-0008 in place
 
 ## Out of scope for M4
 
