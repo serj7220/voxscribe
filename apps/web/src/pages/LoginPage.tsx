@@ -1,0 +1,84 @@
+import { ApiErrorCodeSchema } from '@voxscribe/shared';
+import { Navigate, useSearchParams } from 'react-router';
+
+import { getLoginUrl, useMeQuery, useProvidersQuery } from '../api/auth';
+import { DevLoginForm } from '../features/auth/DevLoginForm';
+import { safeReturnTo } from '../features/auth/return-to';
+import { getMessageForCode } from '../features/transcribe/errorMessages';
+
+/** `?error=` comes from the server's callback redirect; anything unknown reads as a failed sign-in. */
+function describeLoginError(value: string | null): string | undefined {
+  if (value === null) {
+    return undefined;
+  }
+  const code = ApiErrorCodeSchema.safeParse(value);
+  return getMessageForCode(code.success ? code.data : 'AUTH_FAILED');
+}
+
+export function LoginPage() {
+  const [params] = useSearchParams();
+  const returnTo = safeReturnTo(params.get('returnTo'));
+  const errorMessage = describeLoginError(params.get('error'));
+  const me = useMeQuery();
+  const providers = useProvidersQuery();
+
+  // Already signed in (or just now, with the dev login): on to where they were going.
+  if (me.data?.user) {
+    return <Navigate to={returnTo} replace />;
+  }
+
+  const options = providers.data?.providers ?? [];
+  const external = options.filter(({ id }) => id !== 'dev');
+  const hasDevLogin = options.some(({ id }) => id === 'dev');
+
+  return (
+    <section className="mx-auto flex max-w-sm flex-col gap-6 text-center">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Sign in to VoxScribe</h1>
+        <p className="text-slate-600">Use an account the owner of this VoxScribe has let in.</p>
+      </header>
+
+      {errorMessage !== undefined && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {errorMessage}
+        </p>
+      )}
+
+      {providers.isPending && (
+        <p role="status" className="text-slate-500">
+          Loading sign-in options…
+        </p>
+      )}
+      {providers.isError && (
+        <p role="alert" className="text-red-700">
+          Could not load the sign-in options. Please reload the page.
+        </p>
+      )}
+      {providers.isSuccess && options.length === 0 && (
+        <p className="text-slate-600">No sign-in method is configured on this server.</p>
+      )}
+
+      {external.length > 0 && (
+        <ul className="flex flex-col gap-3">
+          {external.map(({ id, label }) => (
+            <li key={id}>
+              {/* A plain link, not a router `Link` or `fetch`: a full page load, because the
+                  browser itself must travel to the provider and back (see `getLoginUrl`). */}
+              <a
+                href={getLoginUrl(id, returnTo)}
+                className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              >
+                Continue with {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {hasDevLogin && <DevLoginForm />}
+    </section>
+  );
+}

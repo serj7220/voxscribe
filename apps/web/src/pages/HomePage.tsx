@@ -1,3 +1,4 @@
+import { useMeQuery } from '../api/auth';
 import { useMaxDurationSec } from '../api/config';
 import { getMessageForCode, getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
 import { buildProgressSteps, describeActiveStep } from '../features/transcribe/progress-steps';
@@ -13,15 +14,17 @@ export interface HomePageProps {
 
 export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
   const maxDurationSec = useMaxDurationSec();
+  const quota = useMeQuery().data?.quota;
   const transcription = useTranscribeJob({
     maxDurationSec,
+    quota,
     ...(canExtractInBrowser !== undefined && { canExtractInBrowser }),
   });
   const { client, run, job, jobError, isActive } = transcription;
   const steps = buildProgressSteps(client, run, job);
 
   const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
-  const messageContext = { maxDurationSec };
+  const messageContext = { maxDurationSec, quotaResetsAt: quota?.resetsAt };
   let errorMessage: string | undefined;
   if (client.phase === 'failed') {
     errorMessage = getTranscribeErrorMessage(client.error, messageContext);

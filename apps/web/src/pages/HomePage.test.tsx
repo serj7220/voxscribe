@@ -1,9 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ConfigResponse, JobEvent, JobSnapshot, TranscribeResponse } from '@voxscribe/shared';
+import type {
+  ConfigResponse,
+  JobEvent,
+  JobSnapshot,
+  MeResponse,
+  Quota,
+  TranscribeResponse,
+} from '@voxscribe/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { meQueryKey } from '../api/auth';
 import { configQueryKey } from '../api/config';
+import { formatResetTime } from '../features/auth/quota';
 import { probeDuration } from '../features/media/probe-duration';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
 import { HomePage } from './HomePage';
@@ -14,17 +23,40 @@ const probeMock = vi.mocked(probeDuration);
 
 const JOB_ID = '6f1c1f5e-3b1a-4c55-9a3e-0d6c2f9b7a11';
 
+const RESETS_AT = '2026-10-18T00:00:00.000Z';
+
+const plentyOfMinutes: Quota = {
+  dailyLimitMin: 30,
+  usedTodayMin: 0,
+  remainingTodayMin: 30,
+  resetsAt: RESETS_AT,
+};
+
 /**
  * `config`: the server's `GET /api/config` answer, put into the cache up front (it is never
- * stale); `'fetch'` leaves it to the request, for the tests about loading it.
+ * stale); `'fetch'` leaves it to the request, for the tests about loading it. `quota`: today's
+ * minutes of the signed-in user (`/api/me`) — the page sits behind the route guard, so there
+ * always is one.
  */
 function renderHomePage({
   config = { maxMediaDurationSec: 3600 },
-}: { config?: ConfigResponse | 'fetch' } = {}) {
+  quota = plentyOfMinutes,
+}: { config?: ConfigResponse | 'fetch'; quota?: Quota } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (config !== 'fetch') {
     queryClient.setQueryData(configQueryKey, config);
   }
+  queryClient.setQueryData<MeResponse>(meQueryKey, {
+    user: {
+      id: 'dev:ada@example.com',
+      provider: 'dev',
+      email: 'ada@example.com',
+      name: 'Ada',
+      role: 'user',
+      allowed: true,
+    },
+    quota,
+  });
   // jsdom can't run ffmpeg.wasm; the browser-extraction decisions have their own tests.
   return render(
     <QueryClientProvider client={queryClient}>
@@ -442,6 +474,72 @@ describe('HomePage — errors', () => {
     });
 
     expect(await screen.findByText(/could not reach the server/i)).toBeDefined();
+  });
+});
+
+describe('HomePage — quota', () => {
+  it('refuses a recording longer than the minutes left before uploading anything', async () => {
+    probeMock.mockResolvedValue(125);
+    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
+
+    chooseFile(mp3());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
+
+    expect(
+      await screen.findByText(
+        `This recording is 2.1 min, and you have 1 min left today. Minutes reset at ${formatResetTime(RESETS_AT)}.`,
+      ),
+    ).toBeDefined();
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('refuses any recording when no minutes are left, even of unknown length', async () => {
+    probeMock.mockResolvedValue(undefined);
+    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 30, remainingTodayMin: 0 } });
+
+    chooseFile(mp3());
+    await waitForSubmitEnabled();
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText(/you have used up your minutes for today/i)).toBeDefined();
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('leaves a recording within the rounding of the quota to the server', async () => {
+    // 1 min shown may be up to 1 min 5 s on the server.
+    probeMock.mockResolvedValue(64);
+    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
+
+    await submit();
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not limit a user without a quota', async () => {
+    probeMock.mockResolvedValue(59 * 60);
+    renderHomePage({
+      quota: { dailyLimitMin: null, usedTodayMin: 0, remainingTodayMin: null, resetsAt: RESETS_AT },
+    });
+
+    await submit();
+  });
+
+  it('says when the minutes reset when the server refuses the job for the quota', async () => {
+    renderHomePage();
+    const source = await acceptUpload(await submit());
+
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      { type: 'failed', error: { code: 'QUOTA_EXCEEDED', message: 'No minutes left.' } },
+    );
+
+    expect(
+      await screen.findByText(
+        `You have used up your minutes for today. Minutes reset at ${formatResetTime(RESETS_AT)}.`,
+      ),
+    ).toBeDefined();
   });
 });
 

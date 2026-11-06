@@ -5,7 +5,9 @@ import {
 } from '@voxscribe/shared';
 
 import { ApiRequestError, type ApiRequestErrorCode } from '../../api/client';
+import { formatMinutes, formatResetTime } from '../auth/quota';
 import { FileTooLargeError } from '../media/prepare-upload';
+import { QuotaExceededError } from './quota-check';
 
 /** The size limit depends on the path (browser extraction or not), so the message takes it. */
 export function getFileTooLargeMessage(maxBytes: number): string {
@@ -17,10 +19,31 @@ export function getMediaTooLongMessage(maxDurationSec: number): string {
   return `The recording is too long. The limit is ${describeDurationLimit(maxDurationSec)}.`;
 }
 
+/**
+ * Out of minutes. The reset time comes from `/api/me` and is shown in the user's own time zone;
+ * without it, the server's rule (midnight UTC). The browser's own check also knows the numbers.
+ */
+export function getQuotaExceededMessage(
+  resetsAt: string | undefined,
+  refused?: { remainingMin: number; durationSec: number | undefined },
+): string {
+  const reset =
+    resetsAt === undefined
+      ? 'Minutes reset at midnight UTC.'
+      : `Minutes reset at ${formatResetTime(resetsAt)}.`;
+  if (refused?.durationSec !== undefined && refused.remainingMin > 0) {
+    const durationMin = formatMinutes(Math.ceil(refused.durationSec / 6) / 10);
+    return `This recording is ${durationMin} min, and you have ${formatMinutes(refused.remainingMin)} min left today. ${reset}`;
+  }
+  return `You have used up your minutes for today. ${reset}`;
+}
+
 /** What some messages depend on. */
 export interface MessageContext {
   /** The server's duration limit; the shared hard limit when unknown. */
   maxDurationSec?: number | undefined;
+  /** When today's quota resets (`/api/me`), for `QUOTA_EXCEEDED`. */
+  quotaResetsAt?: string | undefined;
 }
 
 /**
@@ -47,7 +70,8 @@ const messages: Record<ApiRequestErrorCode, string> = {
   UNAUTHENTICATED: 'Your session has expired. Please sign in again.',
   NOT_ALLOWED: 'Your account does not have access to VoxScribe.',
   CSRF_REJECTED: 'The request was blocked for security reasons. Reload the page and try again.',
-  QUOTA_EXCEEDED: 'You have used up your minutes for today. The limit resets at midnight UTC.',
+  // The default; `getMessageForCode` names the local reset time when it is known.
+  QUOTA_EXCEEDED: getQuotaExceededMessage(undefined),
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
   AUTH_FAILED: 'Sign-in failed. Please try again.',
   UPSTREAM_ERROR: 'The transcription service is having trouble. Please try again in a few minutes.',
@@ -61,10 +85,13 @@ const messages: Record<ApiRequestErrorCode, string> = {
 
 export function getMessageForCode(
   code: ApiRequestErrorCode,
-  { maxDurationSec }: MessageContext = {},
+  { maxDurationSec, quotaResetsAt }: MessageContext = {},
 ): string {
   if (code === 'MEDIA_TOO_LONG' && maxDurationSec !== undefined) {
     return getMediaTooLongMessage(maxDurationSec);
+  }
+  if (code === 'QUOTA_EXCEEDED') {
+    return getQuotaExceededMessage(quotaResetsAt);
   }
   return messages[code];
 }
@@ -94,6 +121,9 @@ export function getTranscribeErrorMessage(error: unknown, context: MessageContex
   // Raised in the browser before anything is uploaded.
   if (error instanceof FileTooLargeError) {
     return getFileTooLargeMessage(error.maxBytes);
+  }
+  if (error instanceof QuotaExceededError) {
+    return getQuotaExceededMessage(context.quotaResetsAt, error);
   }
   return messages.INTERNAL_ERROR;
 }

@@ -1,4 +1,4 @@
-import type { JobSnapshot, OutputMode } from '@voxscribe/shared';
+import type { JobSnapshot, OutputMode, Quota } from '@voxscribe/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../api/jobs';
 import { planUpload, supportsBrowserExtraction } from '../media/plan-upload';
 import { prepareUpload } from '../media/prepare-upload';
+import { assertQuotaCovers } from './quota-check';
 
 /**
  * What happens in the browser before the job exists. After the upload the server's job is the
@@ -56,11 +57,14 @@ export interface TranscribeJobOptions {
   canExtractInBrowser?: boolean;
   /** The server's duration limit (`GET /api/config`), for the browser extraction. */
   maxDurationSec?: number | undefined;
+  /** Today's minutes (`/api/me`): a recording they can't cover is refused before any work. */
+  quota?: Quota | undefined;
 }
 
 export function useTranscribeJob({
   canExtractInBrowser = supportsBrowserExtraction(),
   maxDurationSec,
+  quota,
 }: TranscribeJobOptions = {}): TranscribeJob {
   const [client, setClient] = useState<ClientPhase>({ phase: 'idle' });
   const [run, setRun] = useState<RunInfo>();
@@ -102,6 +106,9 @@ export function useTranscribeJob({
 
       void (async () => {
         try {
+          await assertQuotaCovers(request.file, quota);
+          // Reading the length takes a moment; a cancel in between stops here.
+          signal.throwIfAborted();
           const prepared = await prepareUpload(request.file, {
             canExtractInBrowser,
             signal,
@@ -135,7 +142,7 @@ export function useTranscribeJob({
         }
       })();
     },
-    [canExtractInBrowser, createJob, maxDurationSec],
+    [canExtractInBrowser, createJob, maxDurationSec, quota],
   );
 
   const cancel = useCallback(() => {
