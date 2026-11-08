@@ -38,10 +38,15 @@ export function useProvidersQuery() {
 /**
  * Where the browser goes to sign in with a provider. A full page load, not `fetch`: the flow is a
  * chain of top-level redirects through the provider's own pages, and the server's transaction
- * cookie must come back on the callback navigation.
+ * cookie must come back on the callback navigation. `signup` opens the IdP's sign-up screen.
  */
-export function getLoginUrl(providerId: string, returnTo: string): string {
-  return `/api/auth/login/${encodeURIComponent(providerId)}?${new URLSearchParams({ returnTo }).toString()}`;
+export function getLoginUrl(
+  providerId: string,
+  returnTo: string,
+  intent: 'login' | 'signup' = 'login',
+): string {
+  const query = new URLSearchParams({ returnTo, ...(intent === 'signup' && { intent }) });
+  return `/api/auth/login/${encodeURIComponent(providerId)}?${query.toString()}`;
 }
 
 /** `POST /api/auth/dev-login` (`AUTH_MODE=dev` only) — signs in as any email, no provider. */

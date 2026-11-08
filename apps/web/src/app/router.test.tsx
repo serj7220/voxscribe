@@ -4,6 +4,7 @@ import type { MeResponse, Quota } from '@voxscribe/shared';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { leaveApp } from '../features/auth/leave-app';
 import { probeDuration } from '../features/media/probe-duration';
 import { ada, admin, calledRoutes, eve, installFakeApi } from '../test/fake-api';
 import { FakeXhr, installNetworkFakes } from '../test/fakes';
@@ -11,6 +12,8 @@ import { createQueryClient } from './query-client';
 import { routes } from './router';
 
 vi.mock('../features/media/probe-duration', () => ({ probeDuration: vi.fn() }));
+// jsdom doesn't navigate; the IdP logout page is a full page load.
+vi.mock('../features/auth/leave-app', () => ({ leaveApp: vi.fn() }));
 
 const quota: Quota = {
   dailyLimitMin: 30,
@@ -41,6 +44,7 @@ const loginHeading = () => screen.findByRole('heading', { name: 'Sign in to VoxS
 beforeEach(() => {
   installNetworkFakes();
   vi.mocked(probeDuration).mockResolvedValue(125);
+  vi.mocked(leaveApp).mockClear();
 });
 
 describe('route guard', () => {
@@ -144,6 +148,26 @@ describe('header', () => {
     expect(location()).toBe('/login');
     expect(screen.queryByText('Ada Lovelace')).toBeNull();
     expect(calledRoutes(fetchMock)).toContain('POST /api/auth/logout');
+    expect(leaveApp).not.toHaveBeenCalled();
+  });
+
+  it('signs out of the IdP too: leaves for its logout page', async () => {
+    const idpLogout = 'https://tenant.eu.auth0.com/oidc/logout?client_id=x&logout_hint=sid-1';
+    const { routes: api } = installFakeApi({
+      'GET /api/me': signedIn({ user: ada, quota }),
+      'POST /api/auth/logout': () => Response.json({ redirectTo: idpLogout }),
+    });
+    renderApp('/');
+    await homeHeading();
+    api['GET /api/me'] = anonymous;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await vi.waitFor(() => {
+      expect(leaveApp).toHaveBeenCalledWith(idpLogout);
+    });
+    // The user's data is gone at once: the guard shows the login page while the browser leaves.
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
   });
 
   it('lets a user who is not allowed sign out to use another account', async () => {

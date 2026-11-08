@@ -28,14 +28,18 @@ export function LoginPage() {
   }
 
   const options = providers.data?.providers ?? [];
-  const external = options.filter(({ id }) => id !== 'dev');
+  // One identity provider (ADR-0009); its own page offers Google and email + password.
+  const idp = options.find(({ id }) => id === 'oidc');
   const hasDevLogin = options.some(({ id }) => id === 'dev');
 
   return (
     <section className="mx-auto flex max-w-sm flex-col gap-6 text-center">
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Sign in to VoxScribe</h1>
-        <p className="text-slate-600">Use an account the owner of this VoxScribe has let in.</p>
+        <p className="text-slate-600">
+          Transcripts, translations and summaries of your audio and video. Access is by invitation:
+          use an account the owner of this VoxScribe has let in.
+        </p>
       </header>
 
       {errorMessage !== undefined && (
@@ -61,21 +65,26 @@ export function LoginPage() {
         <p className="text-slate-600">No sign-in method is configured on this server.</p>
       )}
 
-      {external.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {external.map(({ id, label }) => (
-            <li key={id}>
-              {/* A plain link, not a router `Link` or `fetch`: a full page load, because the
-                  browser itself must travel to the provider and back (see `getLoginUrl`). */}
-              <a
-                href={getLoginUrl(id, returnTo)}
-                className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-              >
-                Continue with {label}
-              </a>
-            </li>
-          ))}
-        </ul>
+      {idp && (
+        <div className="flex flex-col gap-3">
+          {/* Plain links, not a router `Link` or `fetch`: a full page load, because the browser
+              itself must travel to the IdP and back (see `getLoginUrl`). */}
+          <a
+            href={getLoginUrl(idp.id, returnTo)}
+            className="block w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700"
+          >
+            Sign in
+          </a>
+          <a
+            href={getLoginUrl(idp.id, returnTo, 'signup')}
+            className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+          >
+            Create account
+          </a>
+          <p className="text-xs text-slate-500">
+            You sign in on the secure page of {idp.label} and come back here.
+          </p>
+        </div>
       )}
 
       {hasDevLogin && <DevLoginForm />}
