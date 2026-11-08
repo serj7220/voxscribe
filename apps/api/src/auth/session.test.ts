@@ -10,8 +10,8 @@ import { TEST_SESSION_SECRET } from '../test/create-test-auth';
 import { createSessions, type SessionsOptions } from './session';
 
 const user: User = {
-  id: 'github:12345',
-  provider: 'github',
+  id: 'oidc:12345',
+  provider: 'oidc',
   email: 'ada@example.com',
   name: 'Ada Lovelace',
   role: 'user',
@@ -98,7 +98,7 @@ describe('session cookie', () => {
       .split('*')
       .map((part) => Buffer.from(part, 'base64url').toString('latin1'))
       .join('\n');
-    for (const secret of ['ada@example.com', 'Ada Lovelace', 'github:12345']) {
+    for (const secret of ['ada@example.com', 'Ada Lovelace', 'oidc:12345']) {
       expect(value).not.toContain(secret);
       expect(decoded).not.toContain(secret);
     }
@@ -160,7 +160,7 @@ describe('Sessions.read', () => {
   it('signs out a cookie of an outdated shape', async () => {
     const { app } = createSessionApp();
     const seal = await sealData(
-      { userId: 'github:12345', email: 'ada@example.com' },
+      { userId: 'oidc:12345', email: 'ada@example.com' },
       { password: TEST_SESSION_SECRET, ttl: 3600 },
     );
 

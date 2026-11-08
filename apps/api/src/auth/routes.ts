@@ -122,6 +122,9 @@ export function createAuthRouter({
       fail(req, res, provider.id, 'no_transaction');
       return;
     }
+    // Always equal while `oidc` is the only external provider; kept so that a second provider
+    // can never complete a sign-in started with another one.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (transaction.provider !== provider.id) {
       fail(req, res, provider.id, 'provider_mismatch');
       return;

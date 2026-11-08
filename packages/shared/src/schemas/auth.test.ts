@@ -11,11 +11,11 @@ import {
 } from './auth';
 
 const user = {
-  id: 'github:12345',
-  provider: 'github',
+  id: 'oidc:auth0|12345',
+  provider: 'oidc',
   email: 'ada@example.com',
   name: 'Ada Lovelace',
-  avatarUrl: 'https://avatars.githubusercontent.com/u/12345',
+  avatarUrl: 'https://s.gravatar.com/avatar/12345',
   role: 'user',
   allowed: true,
 };
@@ -31,8 +31,8 @@ describe('AuthProvidersResponseSchema', () => {
   it('accepts the enabled providers', () => {
     const body = {
       providers: [
-        { id: 'google', label: 'Google' },
-        { id: 'github', label: 'GitHub' },
+        { id: 'oidc', label: 'Auth0' },
+        { id: 'dev', label: 'Dev login' },
       ],
     };
     expect(AuthProvidersResponseSchema.parse(body)).toEqual(body);
@@ -44,7 +44,7 @@ describe('AuthProvidersResponseSchema', () => {
 
   it.each([
     ['an unknown provider', { providers: [{ id: 'facebook', label: 'Facebook' }] }],
-    ['an empty label', { providers: [{ id: 'google', label: '' }] }],
+    ['an empty label', { providers: [{ id: 'oidc', label: '' }] }],
   ])('rejects %s', (_case, body) => {
     expect(AuthProvidersResponseSchema.safeParse(body).success).toBe(false);
   });
@@ -56,13 +56,13 @@ describe('UserIdSchema', () => {
   });
 
   it('keeps colons inside the subject', () => {
-    expect(UserIdSchema.safeParse('microsoft:tenant:oid').success).toBe(true);
+    expect(UserIdSchema.safeParse('oidc:urn:example:123').success).toBe(true);
   });
 
   it.each([
     ['an email', 'ada@example.com'],
     ['an unknown provider', 'facebook:123'],
-    ['an empty subject', 'google:'],
+    ['an empty subject', 'oidc:'],
     ['no provider', ':123'],
   ])('rejects %s', (_case, id) => {
     expect(UserIdSchema.safeParse(id).success).toBe(false);
@@ -88,7 +88,7 @@ describe('UserSchema', () => {
   });
 
   it.each([
-    ['an id of another provider', { ...user, id: 'google:12345' }],
+    ['an id of another provider', { ...user, id: 'dev:12345' }],
     ['an admin who is not allowed', { ...user, role: 'admin', allowed: false }],
     ['an invalid email', { ...user, email: 'not-an-email' }],
     ['an empty name', { ...user, name: '' }],

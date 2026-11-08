@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { createQuotaTracker, type QuotaOptions } from './quota';
 
-const ADA = { id: 'google:ada', role: 'user' } as const;
-const GRACE = { id: 'github:grace', role: 'user' } as const;
-const ROOT = { id: 'google:root', role: 'admin' } as const;
+const ADA = { id: 'oidc:ada', role: 'user' } as const;
+const GRACE = { id: 'oidc:grace', role: 'user' } as const;
+const ROOT = { id: 'oidc:root', role: 'admin' } as const;
 
 const MIN = 60;
 

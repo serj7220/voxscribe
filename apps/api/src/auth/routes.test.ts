@@ -8,7 +8,7 @@ import { type AuthOptions, createApp } from '../app';
 import { createLogger } from '../lib/logger';
 import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
-import type { AuthProvider, Identity } from './providers';
+import type { AuthProvider, ExternalProviderId, Identity } from './providers';
 
 const CODE = 'one-time-code-from-the-provider';
 
@@ -18,8 +18,8 @@ const CODE = 'one-time-code-from-the-provider';
  */
 function createFakeProvider(identity: Partial<Identity> = {}, { unavailable = false } = {}) {
   const provider: AuthProvider = {
-    id: 'github',
-    label: 'GitHub',
+    id: 'oidc',
+    label: 'IdP',
     createAuthorizationUrl({ state, nonce, codeChallenge }) {
       if (unavailable) {
         return Promise.reject(new Error('discovery failed'));
@@ -37,7 +37,7 @@ function createFakeProvider(identity: Partial<Identity> = {}, { unavailable = fa
         return Promise.reject(new Error('state mismatch'));
       }
       return Promise.resolve({
-        provider: 'github',
+        provider: 'oidc',
         subject: '583231',
         email: 'Ada@Example.com',
         emailVerified: true,
@@ -77,7 +77,7 @@ function cookieValue(setCookies: string[] | undefined, name: string): string | u
 
 /** Starts a sign-in: the transaction cookie and the provider's state. */
 async function startLogin(app: TestApp, query = '') {
-  const response = await request(app).get(`/api/auth/login/github${query}`).expect(302);
+  const response = await request(app).get(`/api/auth/login/oidc${query}`).expect(302);
   const location = new URL(response.get('Location') ?? '');
   const transaction = cookieValue(response.get('Set-Cookie'), 'vx_login');
   return { response, location, transaction, state: location.searchParams.get('state') ?? '' };
@@ -85,9 +85,7 @@ async function startLogin(app: TestApp, query = '') {
 
 /** The provider's redirect back, with the browser's transaction cookie. */
 function callback(app: TestApp, query: Record<string, string>, transaction: string | undefined) {
-  const req = request(app).get(
-    `/api/auth/callback/github?${new URLSearchParams(query).toString()}`,
-  );
+  const req = request(app).get(`/api/auth/callback/oidc?${new URLSearchParams(query).toString()}`);
   return transaction === undefined ? req : req.set('Cookie', transaction);
 }
 
@@ -110,7 +108,7 @@ describe('GET /api/auth/providers', () => {
     const response = await request(app).get('/api/auth/providers').expect(200);
 
     expect(AuthProvidersResponseSchema.parse(response.body).providers).toEqual([
-      { id: 'github', label: 'GitHub' },
+      { id: 'oidc', label: 'IdP' },
       { id: 'dev', label: 'Dev login' },
     ]);
   });
@@ -121,7 +119,7 @@ describe('GET /api/auth/providers', () => {
     const response = await request(app).get('/api/auth/providers').expect(200);
 
     expect(AuthProvidersResponseSchema.parse(response.body).providers).toEqual([
-      { id: 'github', label: 'GitHub' },
+      { id: 'oidc', label: 'IdP' },
     ]);
   });
 });
@@ -163,7 +161,7 @@ describe('GET /api/auth/login/:provider', () => {
   it('sends the user back to the login page when the provider is unreachable', async () => {
     const { app } = createTestApp({ providers: [createFakeProvider({}, { unavailable: true })] });
 
-    const response = await request(app).get('/api/auth/login/github').expect(302);
+    const response = await request(app).get('/api/auth/login/oidc').expect(302);
 
     expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
     expect(cookieValue(response.get('Set-Cookie'), 'vx_login')).toBeUndefined();
@@ -183,8 +181,8 @@ describe('GET /api/auth/callback/:provider', () => {
       expect.stringMatching(/^vx_login=;.*Max-Age=0/i),
     );
     expect((await me(app, session)).user).toEqual({
-      id: 'github:583231',
-      provider: 'github',
+      id: 'oidc:583231',
+      provider: 'oidc',
       email: 'ada@example.com',
       name: 'Ada Lovelace',
       avatarUrl: 'https://avatars.example.com/u/583231',
@@ -227,12 +225,13 @@ describe('GET /api/auth/callback/:provider', () => {
   });
 
   it('refuses a callback to another provider than the sign-in started with', async () => {
-    const google = { ...createFakeProvider(), id: 'google' as const, label: 'Google' };
-    const { app } = createTestApp({ providers: [createFakeProvider(), google] });
+    // Only one external provider exists today; the cast stands in for a second one.
+    const other = { ...createFakeProvider(), id: 'other' as ExternalProviderId, label: 'Other' };
+    const { app } = createTestApp({ providers: [createFakeProvider(), other] });
     const { state, transaction } = await startLogin(app);
 
     const response = await request(app)
-      .get(`/api/auth/callback/google?code=${CODE}&state=${state}`)
+      .get(`/api/auth/callback/other?code=${CODE}&state=${state}`)
       .set('Cookie', transaction ?? '')
       .expect(302);
 
