@@ -12,8 +12,8 @@ export const TEST_SESSION_SECRET = 'test-session-secret-at-least-32-chars-long';
 
 /** On the default test allowlist. */
 export const ADA: User = {
-  id: 'google:ada',
-  provider: 'google',
+  id: 'oidc:ada',
+  provider: 'oidc',
   email: 'ada@example.com',
   name: 'Ada',
   role: 'user',
@@ -22,8 +22,8 @@ export const ADA: User = {
 
 /** Signed in, but not on the default test allowlist. */
 export const EVE: User = {
-  id: 'google:eve',
-  provider: 'google',
+  id: 'oidc:eve',
+  provider: 'oidc',
   email: 'eve@example.com',
   name: 'Eve',
   role: 'user',

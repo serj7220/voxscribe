@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Where a user signed in. `dev` is the local dev login (`AUTH_MODE=dev`) — the server refuses
  * to start with it in production, so a `dev` user never exists there.
  */
-export const AUTH_PROVIDER_IDS = ['google', 'github', 'microsoft', 'dev'] as const;
+export const AUTH_PROVIDER_IDS = ['oidc', 'dev'] as const;
 
 export const AuthProviderIdSchema = z.enum(AUTH_PROVIDER_IDS);
 
@@ -13,7 +13,7 @@ export type AuthProviderId = z.infer<typeof AuthProviderIdSchema>;
 /** A sign-in option on the login page. */
 export const AuthProviderSchema = z.object({
   id: AuthProviderIdSchema,
-  /** Button text, e.g. `Google`. */
+  /** Button text, e.g. `Auth0`. */
   label: z.string().min(1),
 });
 

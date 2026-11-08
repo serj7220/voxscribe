@@ -9,7 +9,7 @@ only. Direct Google / GitHub / Microsoft adapters from M4 are removed.
 **What stays from M4:** the BFF, `iron-session` cookie, Origin check, allowlist + roles, quotas, rate limits,
 job ownership, dev-login. **Authentication** moves to the IdP; **authorization** stays in VoxScribe.
 
-**Branch:** `feature/m4b-central-idp-auth0` → PR into `main`.
+**Branch:** `feature/m4b-central-idp-auth` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
 run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
@@ -18,7 +18,28 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 
 ---
 
-## Phase 1 — Generic OIDC provider (`apps/api`, `@voxscribe/shared`)
+## Phase 1 — Remove direct providers
+
+Done first (agreed 2026-11-08), so the next phases build on a clean base and the shared contract never names
+a provider that is about to go. Until Phase 2 the only working sign-in is dev-login (`AUTH_MODE=dev`) — fine,
+the branch is merged as one PR.
+
+- Delete the Google, GitHub and Microsoft adapters, their env vars, tests and `.env.example` entries.
+  (The direct GitHub login also broke on GitHub's RFC 9207 `iss` parameter — note it in the ADR as one more reason
+  to rely on one maintained IdP connection.)
+- `@voxscribe/shared` — `AuthProviderIdSchema`: `'oidc' | 'dev'`.
+- Keep the `AuthProvider` interface, the dev provider, the provider registry and the OIDC helpers in
+  `auth/providers/oidc.ts` (reworked in Phase 2).
+- Delete `docs/auth-setup.md` and the links to it (README sign-in section is rewritten in Phase 5;
+  `docs/auth0-setup.md` replaces the guide there).
+- Web: the login page shows only the providers `/api/auth/providers` returns — no per-provider code expected;
+  remove any that exists.
+- Check nothing else references the removed providers (`rg -i "google|github|microsoft" apps packages docs`;
+  historical mentions in M4 docs/ADRs stay).
+
+**Check:** `pnpm lint`, `typecheck`, `test`, `build` — green; dev-login still works.
+
+## Phase 2 — Generic OIDC provider (`apps/api`)
 
 - `src/auth/providers/oidc.ts` — `createOidcProvider({ issuer, clientId, clientSecret, label })`:
   - **discovery** from `OIDC_ISSUER` (`/.well-known/openid-configuration`); never hand-build the issuer —
@@ -26,17 +47,16 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
   - Authorization Code + **PKCE + state + nonce**, scope `openid email profile`
   - identity from the verified id_token: `sub`, `email`, `email_verified`, `name`, `picture`; keep the `sid` claim
     if present (needed for logout, Phase 2)
-  - optional `authorizationParams` passthrough (used for `screen_hint` / `connection` in Phase 2)
+  - optional `authorizationParams` passthrough (used for `screen_hint` / `connection` in Phase 3)
 - `config/env.ts` — add `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (all three or none — startup error
   naming the missing one), `OIDC_PROVIDER_LABEL` (default `Auth0`).
-- `@voxscribe/shared` — `AuthProviderIdSchema`: `'oidc' | 'dev'`.
 - Redirect URI = `<APP_ORIGIN>/api/auth/callback/oidc`.
 - Tests (mocked `openid-client` / mocked discovery, no network): identity mapping; `iss` mismatch rejected;
   nonce mismatch rejected; missing `email` rejected; config validation (partial triple fails).
 
 **Check:** `pnpm nx run api:test` passes.
 
-## Phase 2 — Login, signup, unverified email, logout
+## Phase 3 — Login, signup, unverified email, logout
 
 - **Unverified email** (new email/password users until they click the Auth0 link): **no session**, redirect to
   `/login?error=EMAIL_NOT_VERIFIED`. Add `EMAIL_NOT_VERIFIED` to `ApiErrorCode`.
@@ -46,35 +66,28 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - **Logout = our session + the IdP session.** Otherwise the next "Sign in" silently reuses the Auth0 session and the
   user can't switch accounts. `POST /api/auth/logout` clears our cookie and returns `200 { redirectTo }` with the
   IdP's `end_session_endpoint` (from discovery) + `client_id` + `post_logout_redirect_uri=<APP_ORIGIN>/login`
-  (+ `logout_hint=<sid>` when we have the `sid`, which avoids Auth0's logout confirmation prompt).
+  (+ `logout_hint=<sid>` when we have the `sid`, which avoids Auth0's logout confirmation prompt — verify in
+  the current Auth0 docs).
   **Don't store the id_token** just for `id_token_hint`; check the Auth0 logout docs and explain the choice.
   No `end_session_endpoint` (e.g. dev-login) → `redirectTo: '/login'`.
 - **One person, two login methods:** Google and email/password with the same email are **two different Auth0 users**
   (different `sub`). Keep `user.id` = `oidc:<sub>`, but **key the daily quota by the verified email** (lowercase),
-  so two login methods don't double the quota. Account linking in Auth0 → Follow-ups.
+  so two login methods don't double the quota (`/api/me` response shape unchanged). Account linking in Auth0 →
+  Follow-ups.
 - Tests: unverified → redirect with `EMAIL_NOT_VERIFIED` and no cookie; `intent=signup` adds the param;
   logout returns the correct URL and clears the cookie; quota shared across two `sub`s with one email.
 
-**Check:** `pnpm nx run api:test` passes.
-
-## Phase 3 — Remove direct providers
-
-- Delete the Google, GitHub and Microsoft adapters, their env vars, tests and `.env.example` entries.
-  (The direct GitHub login also broke on GitHub's RFC 9207 `iss` parameter — note it in the ADR as one more reason
-  to rely on one maintained IdP connection.)
-- Keep the `AuthProvider` interface, the dev provider and the provider registry.
-- Replace `docs/auth-setup.md` with `docs/auth0-setup.md` (Phase 5 content).
-- Check nothing else references the removed providers (`rg -i "google|github|microsoft" apps packages docs`).
-
-**Check:** `pnpm lint`, `typecheck`, `test`, `build` — green.
+**Check:** `pnpm nx run api:test` passes; live check with curl on a separate API port.
 
 ## Phase 4 — Web: login page and logout
 
 - `LoginPage.tsx` — VoxScribe logo/name, one primary **"Sign in"** button and a secondary **"Create account"**
   (`?intent=signup`); full-page navigation as in M4. Dev-login form still shown in dev mode.
   Friendly messages for `?error=` — `EMAIL_NOT_VERIFIED`: "Confirm your email with the link Auth0 sent you, then sign in again."
-- Optional UX: an anonymous user opening a protected page goes **straight** to Auth0 (skip our login page);
-  our `/login` stays for errors, signup and after logout. Pick one behaviour and explain.
+- **Decided (2026-11-08):** an anonymous user opening a protected page goes to **our `/login`** (with `returnTo`),
+  not straight to Auth0. Our page is the single entry point: it introduces the app, offers "Create account",
+  shows `?error=` messages and the dev form, and its look is ours to change. Cost: one extra click. Going straight
+  to Auth0 later is a change in `RequireAuth` only. (The look of the Auth0 page itself is set in Auth0 Branding.)
 - Logout: `POST /api/auth/logout` → `window.location.assign(redirectTo)`.
 - Tests (RTL): buttons build the right URLs (incl. `returnTo`); error messages; logout navigates to `redirectTo`.
 
@@ -104,7 +117,7 @@ Claude Code first writes **`docs/auth0-setup.md`** with these steps; the develop
   after: signed in; an email outside the allowlist → NotAllowed; logout → next sign-in asks for the account again;
   `returnTo` works.
 - `README.md` — auth section rewritten (Auth0 Universal Login, env, link to `docs/auth0-setup.md`).
-- `docs/adr/00NN-central-idp-auth0.md` (next free number) — why a central IdP (no passwords in our apps, one login
+- `docs/adr/0009-central-idp-auth0.md` — why a central IdP (no passwords in our apps, one login
   for all apps, real SSO); why Auth0 (free tier, recognisability, Universal Login) vs Logto/Zitadel/self-hosted;
   generic OIDC adapter as the exit path to a VPS-hosted IdP; what moves (authentication) and what stays (authorization).
   Mark the M4 BFF ADR as **amended** (BFF and cookie sessions stay, direct providers removed).
@@ -134,4 +147,9 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - M5: `VoxScribe (prod)` application with production URLs, own Google OAuth client, external email provider,
   optional custom domain `login.<domain>` (Auth0 free plan allows one, needs card verification).
+- Phase 1 (done): the callback's provider-mismatch guard (`routes.ts`) can't fire while `oidc` is the only
+  external provider — kept behind a commented lint disable; its test uses a cast stand-in provider. Drop
+  guard + `LoginTransaction.provider` if a second provider is never planned.
+- Phase 1 (done): `stringClaim` / `httpsUrlClaim` in `auth/providers/oidc.ts` are unused until Phase 2's
+  claim mapping.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).

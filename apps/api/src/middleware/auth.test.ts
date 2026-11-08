@@ -7,8 +7,8 @@ import { requireAdmin, requireAllowed, requireAuth } from './auth';
 import { errorHandler } from './error-handler';
 
 const base: User = {
-  id: 'google:1',
-  provider: 'google',
+  id: 'oidc:1',
+  provider: 'oidc',
   email: 'ada@example.com',
   name: 'Ada',
   role: 'user',

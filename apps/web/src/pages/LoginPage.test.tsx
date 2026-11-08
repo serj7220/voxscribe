@@ -10,10 +10,7 @@ import { ada, calledRoutes, installFakeApi } from '../test/fake-api';
 import { installNetworkFakes } from '../test/fakes';
 
 const providers: AuthProvidersResponse = {
-  providers: [
-    { id: 'google', label: 'Google' },
-    { id: 'github', label: 'GitHub' },
-  ],
+  providers: [{ id: 'oidc', label: 'Auth0' }],
 };
 const withDevLogin: AuthProvidersResponse = {
   providers: [...providers.providers, { id: 'dev', label: 'Dev login' }],
@@ -40,7 +37,7 @@ beforeEach(() => {
 });
 
 describe('LoginPage', () => {
-  it('offers the providers the server has, each a link that leaves for its sign-in', async () => {
+  it('offers the provider the server has, as a link that leaves for its sign-in', async () => {
     installFakeApi({
       'GET /api/me': anonymous,
       'GET /api/auth/providers': () => Response.json(providers),
@@ -48,11 +45,8 @@ describe('LoginPage', () => {
 
     renderLogin('/login?returnTo=%2F%3Fextraction%3Dserver');
 
-    expect((await providerLink('Google')).getAttribute('href')).toBe(
-      `/api/auth/login/google?returnTo=${encodeURIComponent('/?extraction=server')}`,
-    );
-    expect((await providerLink('GitHub')).getAttribute('href')).toBe(
-      '/api/auth/login/github?returnTo=%2F%3Fextraction%3Dserver',
+    expect((await providerLink('Auth0')).getAttribute('href')).toBe(
+      `/api/auth/login/oidc?returnTo=${encodeURIComponent('/?extraction=server')}`,
     );
     expect(screen.queryByText(/dev login/i)).toBeNull();
   });
@@ -65,8 +59,8 @@ describe('LoginPage', () => {
 
     renderLogin(`/login?returnTo=${encodeURIComponent('//evil.example')}`);
 
-    expect((await providerLink('Google')).getAttribute('href')).toBe(
-      '/api/auth/login/google?returnTo=%2F',
+    expect((await providerLink('Auth0')).getAttribute('href')).toBe(
+      '/api/auth/login/oidc?returnTo=%2F',
     );
   });
 

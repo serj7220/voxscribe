@@ -27,8 +27,8 @@ import { createTestJobs, createTranscribeSpy } from '../test/create-test-jobs';
 
 const GRACE: User = {
   ...ADA,
-  id: 'github:grace',
-  provider: 'github',
+  id: 'oidc:grace',
+  provider: 'oidc',
   email: 'grace@example.com',
   name: 'Grace',
 };
