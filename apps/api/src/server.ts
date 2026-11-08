@@ -1,6 +1,6 @@
 import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
-import type { AuthProvider } from './auth/providers';
+import { createAuthProviders } from './auth/providers';
 import { createSessions } from './auth/session';
 import { createLoginTransactions } from './auth/transaction';
 import { createQuotaTracker } from './budget/quota';
@@ -52,10 +52,9 @@ const jobs = createJobs({
 });
 
 const secureCookies = env.NODE_ENV === 'production';
-// TODO(M4b Phase 2): the generic OIDC provider from `OIDC_ISSUER`.
-const authProviders: AuthProvider[] = [];
+const authProviders = createAuthProviders(env.OIDC, env.APP_ORIGIN);
 if (authProviders.length === 0 && env.AUTH_MODE === 'oidc') {
-  logger.warn('No sign-in provider is configured — nobody can sign in.');
+  logger.warn('No sign-in provider is configured (OIDC_*) — nobody can sign in.');
 }
 
 const app = createApp({

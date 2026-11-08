@@ -13,6 +13,11 @@ export interface Identity {
   emailVerified: boolean;
   name: string;
   avatarUrl?: string;
+  /**
+   * The IdP's session id (`sid` claim), when it sends one: lets logout end exactly that IdP
+   * session (`logout_hint`).
+   */
+  sessionId?: string;
 }
 
 /** What a provider needs from the sign-in started in this browser (see `LoginTransaction`). */
@@ -29,6 +34,11 @@ export interface AuthProvider {
   /** Where to send the browser: the provider's sign-in page with our PKCE challenge, state, nonce. */
   createAuthorizationUrl(
     checks: Omit<AuthorizationChecks, 'codeVerifier'> & { codeChallenge: string },
+    /**
+     * Extra parameters for the IdP's sign-in page (e.g. Auth0's `screen_hint=signup`).
+     * They can't replace ours: redirect URI, scope, state, nonce and PKCE always win.
+     */
+    extraParams?: Readonly<Record<string, string>>,
   ): Promise<URL>;
   /**
    * Validates the provider's redirect back (`currentUrl` is our callback URL with its query),

@@ -261,41 +261,44 @@ other provider errors) end the job with a `failed` event carrying the same error
 
 Read by the API from the root `.env` and validated at startup (the process exits on invalid values).
 
-| Variable                  | Default                 | Description                                                               |
-| ------------------------- | ----------------------- | ------------------------------------------------------------------------- |
-| `PORT`                    | `3000`                  | API port                                                                  |
-| `LOG_LEVEL`               | `info`                  | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`  |
-| `NODE_ENV`                | `development`           | `production` switches logs from pretty output to JSON                     |
-| `APP_ORIGIN`              | `http://localhost:5173` | The browser's origin: CSRF check and callback URLs (https in production)  |
-| `SESSION_SECRET`          | —                       | Required, ≥ 32 characters; encrypts the session cookie                    |
-| `SESSION_TTL_HOURS`       | `168`                   | Session lifetime                                                          |
-| `AUTH_MODE`               | `oidc`                  | `dev` adds the dev login; refused in production                           |
-| `ALLOWED_EMAILS`          | —                       | Comma list of allowed emails (empty = nobody)                             |
-| `ALLOWED_EMAIL_DOMAINS`   | —                       | Comma list of allowed domains (exact match)                               |
-| `ADMIN_EMAILS`            | —                       | Comma list of admins: always allowed, no personal limit                   |
-| `DAILY_MINUTES_PER_USER`  | `30`                    | Minutes of audio per user per UTC day (0 = admins only)                   |
-| `GLOBAL_DAILY_MINUTES`    | `180`                   | Minutes of audio per UTC day for everyone together, admins included       |
-| `TRUST_PROXY`             | `false`                 | Express `trust proxy` behind a reverse proxy (client IPs for rate limits) |
-| `MAX_MEDIA_DURATION_SEC`  | `3600`                  | Longest recording (1–3600 s); the browser reads it from `GET /api/config` |
-| `TRANSCRIPTION_PROVIDER`  | `openai`\*\*            | `openai` or `fake`                                                        |
-| `OPENAI_API_KEY`          | —                       | Required when `TRANSCRIPTION_PROVIDER=openai`                             |
-| `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-transcribe`     | OpenAI speech-to-text model                                               |
-| `TRANSCRIBE_TIMEOUT_MS`   | `120000`                | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT`  |
-| `TRANSCRIBE_SEGMENT_SEC`  | `600`                   | Longer audio is split into segments of at most this length (max 1380)     |
-| `LLM_PROVIDER`            | `anthropic`\*\*         | `anthropic` or `fake`                                                     |
-| `ANTHROPIC_API_KEY`       | —                       | Required when `LLM_PROVIDER=anthropic`                                    |
-| `ANTHROPIC_MODEL`         | `claude-sonnet-5`       | Claude model for translation and summaries                                |
-| `LLM_TIMEOUT_MS`          | `120000`                | Timeout of one LLM call                                                   |
-| `LLM_MAX_OUTPUT_TOKENS`   | `8000`                  | Output cap per LLM call; hitting it is an error, not a truncated result   |
-| `TRANSLATION_CHUNK_CHARS` | `12000`                 | Max characters of transcript per translation call                         |
-| `TRANSLATION_CONCURRENCY` | `3`                     | Translation calls running in parallel (1–10)                              |
-| `FFMPEG_PATH`             | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
-| `FFPROBE_PATH`            | `ffprobe`               | ffprobe binary                                                            |
-| `TEMP_DIR`                | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
-| `MAX_CONCURRENT_JOBS`     | `2`                     | Jobs processed at the same time                                           |
-| `MAX_QUEUED_JOBS`         | `10`                    | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue)  |
-| `JOB_TTL_MS`              | `1800000`               | How long a finished job and its result stay readable                      |
-| `FAKE_DELAY_MS`           | `0`                     | Simulated latency of every fake provider call                             |
+| Variable                     | Default                 | Description                                                               |
+| ---------------------------- | ----------------------- | ------------------------------------------------------------------------- |
+| `PORT`                       | `3000`                  | API port                                                                  |
+| `LOG_LEVEL`                  | `info`                  | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`  |
+| `NODE_ENV`                   | `development`           | `production` switches logs from pretty output to JSON                     |
+| `APP_ORIGIN`                 | `http://localhost:5173` | The browser's origin: CSRF check and callback URLs (https in production)  |
+| `SESSION_SECRET`             | —                       | Required, ≥ 32 characters; encrypts the session cookie                    |
+| `SESSION_TTL_HOURS`          | `168`                   | Session lifetime                                                          |
+| `AUTH_MODE`                  | `oidc`                  | `dev` adds the dev login; refused in production                           |
+| `ALLOWED_EMAILS`             | —                       | Comma list of allowed emails (empty = nobody)                             |
+| `ALLOWED_EMAIL_DOMAINS`      | —                       | Comma list of allowed domains (exact match)                               |
+| `ADMIN_EMAILS`               | —                       | Comma list of admins: always allowed, no personal limit                   |
+| `OIDC_ISSUER`                | —                       | The IdP's issuer (`https://`, not its `/.well-known/` URL)                |
+| `OIDC_CLIENT_ID` / `_SECRET` | —                       | The IdP application; all three `OIDC_*` set or none                       |
+| `OIDC_PROVIDER_LABEL`        | `Auth0`                 | Sign-in button text                                                       |
+| `DAILY_MINUTES_PER_USER`     | `30`                    | Minutes of audio per user per UTC day (0 = admins only)                   |
+| `GLOBAL_DAILY_MINUTES`       | `180`                   | Minutes of audio per UTC day for everyone together, admins included       |
+| `TRUST_PROXY`                | `false`                 | Express `trust proxy` behind a reverse proxy (client IPs for rate limits) |
+| `MAX_MEDIA_DURATION_SEC`     | `3600`                  | Longest recording (1–3600 s); the browser reads it from `GET /api/config` |
+| `TRANSCRIPTION_PROVIDER`     | `openai`\*\*            | `openai` or `fake`                                                        |
+| `OPENAI_API_KEY`             | —                       | Required when `TRANSCRIPTION_PROVIDER=openai`                             |
+| `OPENAI_TRANSCRIBE_MODEL`    | `gpt-4o-transcribe`     | OpenAI speech-to-text model                                               |
+| `TRANSCRIBE_TIMEOUT_MS`      | `120000`                | Timeout of one transcription call; the job fails with `UPSTREAM_TIMEOUT`  |
+| `TRANSCRIBE_SEGMENT_SEC`     | `600`                   | Longer audio is split into segments of at most this length (max 1380)     |
+| `LLM_PROVIDER`               | `anthropic`\*\*         | `anthropic` or `fake`                                                     |
+| `ANTHROPIC_API_KEY`          | —                       | Required when `LLM_PROVIDER=anthropic`                                    |
+| `ANTHROPIC_MODEL`            | `claude-sonnet-5`       | Claude model for translation and summaries                                |
+| `LLM_TIMEOUT_MS`             | `120000`                | Timeout of one LLM call                                                   |
+| `LLM_MAX_OUTPUT_TOKENS`      | `8000`                  | Output cap per LLM call; hitting it is an error, not a truncated result   |
+| `TRANSLATION_CHUNK_CHARS`    | `12000`                 | Max characters of transcript per translation call                         |
+| `TRANSLATION_CONCURRENCY`    | `3`                     | Translation calls running in parallel (1–10)                              |
+| `FFMPEG_PATH`                | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
+| `FFPROBE_PATH`               | `ffprobe`               | ffprobe binary                                                            |
+| `TEMP_DIR`                   | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
+| `MAX_CONCURRENT_JOBS`        | `2`                     | Jobs processed at the same time                                           |
+| `MAX_QUEUED_JOBS`            | `10`                    | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue)  |
+| `JOB_TTL_MS`                 | `1800000`               | How long a finished job and its result stay readable                      |
+| `FAKE_DELAY_MS`              | `0`                     | Simulated latency of every fake provider call                             |
 
 \*\* `.env.example` sets `fake` for local runs. The code defaults are the real providers, so a
 production server with a missing setting fails at startup instead of silently returning fake output.

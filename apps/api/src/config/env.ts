@@ -34,6 +34,24 @@ const origin = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
 });
 
 /**
+ * An OpenID Connect issuer identifier — what the IdP's discovery document says, e.g. Auth0's
+ * `https://<tenant>.<region>.auth0.com/`. Never the discovery URL itself: openid-client skips
+ * the issuer check for a `/.well-known/` URL. A bare host gets its `/` (as URLs do), so
+ * `https://x.auth0.com` and `https://x.auth0.com/` are the same issuer.
+ */
+const issuer = z.url({ protocol: /^https$/ }).transform((value, ctx) => {
+  const url = new URL(value);
+  if (url.pathname.includes('/.well-known/') || url.search !== '' || url.hash !== '') {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Must be the issuer itself, without /.well-known/…, a query or a fragment.',
+    });
+    return z.NEVER;
+  }
+  return url.href;
+});
+
+/**
  * Express `trust proxy`: `false` (default — the app is reached directly), `true`, a number of
  * proxy hops, or a comma list of trusted addresses (see `AppOptions.trustProxy`).
  */
@@ -106,11 +124,36 @@ export const EnvSchema = z
     // everyone together, admins included.
     DAILY_MINUTES_PER_USER: z.coerce.number().int().nonnegative().default(30),
     GLOBAL_DAILY_MINUTES: positiveInt.default(180),
+    // The sign-in provider: one OpenID Connect IdP (Auth0 now). On when all three are set.
+    OIDC_ISSUER: optionalString.pipe(issuer.optional()),
+    OIDC_CLIENT_ID: optionalString,
+    OIDC_CLIENT_SECRET: optionalString,
+    // Button text on the login page.
+    OIDC_PROVIDER_LABEL: z.string().trim().min(1).default('Auth0'),
   })
   // Reshape into unions on the provider variables: after checking `=== 'openai'`, TypeScript
   // knows OPENAI_API_KEY is a string, so consumers need no second runtime check.
   .transform(
-    ({ TRANSCRIPTION_PROVIDER, OPENAI_API_KEY, LLM_PROVIDER, ANTHROPIC_API_KEY, ...rest }, ctx) => {
+    (
+      {
+        TRANSCRIPTION_PROVIDER,
+        OPENAI_API_KEY,
+        LLM_PROVIDER,
+        ANTHROPIC_API_KEY,
+        OIDC_ISSUER,
+        OIDC_CLIENT_ID,
+        OIDC_CLIENT_SECRET,
+        OIDC_PROVIDER_LABEL,
+        ...rest
+      },
+      ctx,
+    ) => {
+      const OIDC = oidcClient(
+        ctx,
+        { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET },
+        OIDC_PROVIDER_LABEL,
+      );
+
       // Production safety, reported together with the missing keys below.
       let productionSafe = true;
       if (rest.NODE_ENV === 'production') {
@@ -153,14 +196,53 @@ export const EnvSchema = z
       if (!llm) {
         addMissingKeyIssue(ctx, 'ANTHROPIC_API_KEY', 'LLM_PROVIDER', 'anthropic');
       }
-      if (!transcription || !llm || !productionSafe) {
+      if (!transcription || !llm || !productionSafe || OIDC === null) {
         return z.NEVER;
       }
-      return { ...rest, ...transcription, ...llm };
+      return { ...rest, OIDC, ...transcription, ...llm };
     },
   );
 
 export type Env = z.output<typeof EnvSchema>;
+
+export interface OidcClientConfig {
+  /** Normalised issuer identifier (see `issuer`). */
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  label: string;
+}
+
+/**
+ * All three set → the client; none → `undefined` (no provider); some → an issue per missing
+ * variable and `null`. Part of a triple is a typo, not "provider off".
+ */
+function oidcClient(
+  ctx: z.RefinementCtx,
+  variables: Record<'OIDC_ISSUER' | 'OIDC_CLIENT_ID' | 'OIDC_CLIENT_SECRET', string | undefined>,
+  label: string,
+): OidcClientConfig | undefined | null {
+  const {
+    OIDC_ISSUER: issuer,
+    OIDC_CLIENT_ID: clientId,
+    OIDC_CLIENT_SECRET: clientSecret,
+  } = variables;
+  if (issuer && clientId && clientSecret) {
+    return { issuer, clientId, clientSecret, label };
+  }
+  const missing = Object.entries(variables).filter(([, value]) => value === undefined);
+  if (missing.length === Object.keys(variables).length) {
+    return undefined;
+  }
+  for (const [name] of missing) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [name],
+      message: 'Set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together, or none of them.',
+    });
+  }
+  return null;
+}
 
 function addMissingKeyIssue(
   ctx: z.RefinementCtx,

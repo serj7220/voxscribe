@@ -152,4 +152,13 @@ _(Claude Code: add ideas here instead of implementing them.)_
   guard + `LoginTransaction.provider` if a second provider is never planned.
 - Phase 1 (done): `stringClaim` / `httpsUrlClaim` in `auth/providers/oidc.ts` are unused until Phase 2's
   claim mapping.
+- Phase 2 (done): tests run the **real** `openid-client` against an in-memory IdP
+  (`test/fake-oidc-issuer.ts`, via `customFetch`: discovery, JWKS, RS256 id_token, token endpoint that
+  checks PKCE / redirect URI / client secret) instead of mocking the library — so iss, aud, nonce, exp,
+  RFC 9207 `iss` and state rejections are really exercised. Deviation from "mocked openid-client", same
+  rule (no network). **[template]**
+- Phase 2 (done): `OIDC_ISSUER` refuses a `/.well-known/` URL — for such a URL openid-client skips the
+  issuer check (verified in its source).
+- M5: in production `AUTH_MODE=oidc` without `OIDC_*` only logs a warning ("nobody can sign in");
+  consider making it a startup error.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).
