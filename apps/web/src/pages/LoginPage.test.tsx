@@ -29,15 +29,14 @@ function renderLogin(path: string) {
   return { location: () => `${router.state.location.pathname}${router.state.location.search}` };
 }
 
-const providerLink = (label: string) =>
-  screen.findByRole<HTMLAnchorElement>('link', { name: `Continue with ${label}` });
+const link = (name: string) => screen.findByRole<HTMLAnchorElement>('link', { name });
 
 beforeEach(() => {
   installNetworkFakes();
 });
 
 describe('LoginPage', () => {
-  it('offers the provider the server has, as a link that leaves for its sign-in', async () => {
+  it('offers sign-in and sign-up at the IdP, as links that leave for its pages', async () => {
     installFakeApi({
       'GET /api/me': anonymous,
       'GET /api/auth/providers': () => Response.json(providers),
@@ -45,10 +44,28 @@ describe('LoginPage', () => {
 
     renderLogin('/login?returnTo=%2F%3Fextraction%3Dserver');
 
-    expect((await providerLink('Auth0')).getAttribute('href')).toBe(
+    expect((await link('Sign in')).getAttribute('href')).toBe(
       `/api/auth/login/oidc?returnTo=${encodeURIComponent('/?extraction=server')}`,
     );
+    expect((await link('Create account')).getAttribute('href')).toBe(
+      '/api/auth/login/oidc?returnTo=%2F%3Fextraction%3Dserver&intent=signup',
+    );
+    expect(screen.getByText(/secure page of Auth0/)).toBeDefined();
     expect(screen.queryByText(/dev login/i)).toBeNull();
+  });
+
+  it('says so when the server has no sign-in method', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () => Response.json({ providers: [] }),
+    });
+
+    renderLogin('/login');
+
+    expect(
+      await screen.findByText('No sign-in method is configured on this server.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
   });
 
   it('never passes a way back that leaves the site', async () => {
@@ -59,8 +76,9 @@ describe('LoginPage', () => {
 
     renderLogin(`/login?returnTo=${encodeURIComponent('//evil.example')}`);
 
-    expect((await providerLink('Auth0')).getAttribute('href')).toBe(
-      '/api/auth/login/oidc?returnTo=%2F',
+    expect((await link('Sign in')).getAttribute('href')).toBe('/api/auth/login/oidc?returnTo=%2F');
+    expect((await link('Create account')).getAttribute('href')).toBe(
+      '/api/auth/login/oidc?returnTo=%2F&intent=signup',
     );
   });
 
@@ -75,6 +93,21 @@ describe('LoginPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Sign-in failed. Please try again.',
     );
+  });
+
+  it('tells a user with an unverified email what to do', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () => Response.json(providers),
+    });
+
+    renderLogin('/login?error=EMAIL_NOT_VERIFIED');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Confirm your email first: open the link in the verification email we sent you, then sign in again.',
+    );
+    // Sign-in stays on offer: after the link, signing in again is the next step.
+    expect(await link('Sign in')).toBeDefined();
   });
 
   it('treats an unknown error code as a failed sign-in', async () => {

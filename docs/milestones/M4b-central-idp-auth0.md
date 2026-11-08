@@ -171,6 +171,16 @@ _(Claude Code: add ideas here instead of implementing them.)_
   survives an IdP swap — confirm in Phase 4.
 - Phase 3 (done): quota keyed by email changes nothing for jobs: ownership stays `user.id` (`oidc:<sub>`), so
   a job started via Google isn't visible after signing in with email/password. Fine until account linking.
+- Phase 4 (done): sign-out with an IdP logout page — the logout mutation clears `me` first (the user's data
+  leaves memory at once), so the guard shows `/login` for a moment before the browser loads the IdP page.
+  Accepted; an "Signing out…" state would hide it if it bothers (M7 UX).
+- Phase 4 (done): `EMAIL_NOT_VERIFIED` text has no IdP name ("…the verification email we sent you…") —
+  swapping the IdP stays an env change. `window.location.assign` sits in `features/auth/leave-app.ts`, mocked
+  in tests (jsdom doesn't navigate).
+- **Phase 5 real run — check:** after `EMAIL_NOT_VERIFIED` the user still has an Auth0 session (with the
+  unverified account). After clicking the verification link, does "Sign in" return a fresh id_token with
+  `email_verified: true` silently? And can such a user switch to another account (no IdP logout happened)?
+  If not: send `prompt=login` on the next sign-in, or end the IdP session on `EMAIL_NOT_VERIFIED` too.
 - M5: in production `AUTH_MODE=oidc` without `OIDC_*` only logs a warning ("nobody can sign in");
   consider making it a startup error.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).
