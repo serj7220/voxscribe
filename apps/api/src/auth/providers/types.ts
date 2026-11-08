@@ -8,6 +8,7 @@ export interface Identity {
   provider: ExternalProviderId;
   /** The provider's stable id for the account — never the email. */
   subject: string;
+  /** Never empty: a provider without an email throws (`MissingClaimError`). */
   email: string;
   /** Whether the provider vouches for the email; the callback refuses `false`. */
   emailVerified: boolean;
@@ -45,4 +46,14 @@ export interface AuthProvider {
    * exchanges the code and returns the identity. Throws on any mismatch or provider error.
    */
   handleCallback(currentUrl: URL, checks: AuthorizationChecks): Promise<Identity>;
+  /**
+   * The IdP's logout page (RP-initiated logout), which ends the IdP session and sends the browser
+   * to `postLogoutRedirectUri`; `undefined` when the IdP has none. Without it the next sign-in
+   * would silently reuse the IdP session, and nobody could switch accounts.
+   */
+  createLogoutUrl(options: {
+    /** `Identity.sessionId` from the sign-in, when the IdP sent one. */
+    sessionId?: string;
+    postLogoutRedirectUri: string;
+  }): Promise<URL | undefined>;
 }

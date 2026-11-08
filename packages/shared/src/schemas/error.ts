@@ -50,9 +50,14 @@ export const API_ERROR_CODES = [
   'RATE_LIMITED',
   /**
    * Sign-in failed: the provider returned an error, the login expired or was tampered with, or the
-   * account has no verified email. Usually not a JSON response but `/login?error=AUTH_FAILED`.
+   * provider sent no email. Usually not a JSON response but `/login?error=AUTH_FAILED`.
    */
   'AUTH_FAILED',
+  /**
+   * Signed in at the provider with an email that isn't verified yet (a new email/password account
+   * before its confirmation link): no session. `/login?error=EMAIL_NOT_VERIFIED`.
+   */
+  'EMAIL_NOT_VERIFIED',
   /** The AI provider returned an error or could not be reached. */
   'UPSTREAM_ERROR',
   /** The AI provider did not answer in time. */

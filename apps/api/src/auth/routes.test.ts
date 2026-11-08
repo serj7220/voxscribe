@@ -1,6 +1,10 @@
 import { Writable } from 'node:stream';
 
-import { AuthProvidersResponseSchema, MeResponseSchema } from '@voxscribe/shared';
+import {
+  AuthProvidersResponseSchema,
+  LogoutResponseSchema,
+  MeResponseSchema,
+} from '@voxscribe/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
@@ -9,23 +13,50 @@ import { createLogger } from '../lib/logger';
 import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 import type { AuthProvider, ExternalProviderId, Identity } from './providers';
+import { MissingClaimError } from './providers/oidc';
 
 const CODE = 'one-time-code-from-the-provider';
+const IDP_SESSION_ID = 'idp-session-7f3a';
 
 /**
  * Behaves like a provider without the network: the authorization URL carries what it was given,
  * and the callback checks the state the way openid-client does.
  */
-function createFakeProvider(identity: Partial<Identity> = {}, { unavailable = false } = {}) {
+function createFakeProvider(
+  identity: Partial<Identity> = {},
+  {
+    unavailable = false,
+    logout = 'supported',
+  }: { unavailable?: boolean; logout?: 'supported' | 'none' | 'unavailable' } = {},
+) {
   const provider: AuthProvider = {
     id: 'oidc',
     label: 'IdP',
-    createAuthorizationUrl({ state, nonce, codeChallenge }) {
+    createAuthorizationUrl({ state, nonce, codeChallenge }, extraParams = {}) {
       if (unavailable) {
         return Promise.reject(new Error('discovery failed'));
       }
       const url = new URL('https://idp.example.com/authorize');
-      url.search = new URLSearchParams({ state, nonce, code_challenge: codeChallenge }).toString();
+      url.search = new URLSearchParams({
+        ...extraParams,
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+      }).toString();
+      return Promise.resolve(url);
+    },
+    createLogoutUrl({ sessionId, postLogoutRedirectUri }) {
+      if (logout === 'unavailable') {
+        return Promise.reject(new Error('discovery failed'));
+      }
+      if (logout === 'none') {
+        return Promise.resolve(undefined);
+      }
+      const url = new URL('https://idp.example.com/logout');
+      url.search = new URLSearchParams({
+        post_logout_redirect_uri: postLogoutRedirectUri,
+        ...(sessionId !== undefined && { logout_hint: sessionId }),
+      }).toString();
       return Promise.resolve(url);
     },
     handleCallback(currentUrl, checks) {
@@ -43,6 +74,7 @@ function createFakeProvider(identity: Partial<Identity> = {}, { unavailable = fa
         emailVerified: true,
         name: 'Ada Lovelace',
         avatarUrl: 'https://avatars.example.com/u/583231',
+        sessionId: IDP_SESSION_ID,
         ...identity,
       });
     },
@@ -139,6 +171,18 @@ describe('GET /api/auth/login/:provider', () => {
     expect(header).toMatch(/HttpOnly/i);
     expect(header).toMatch(/SameSite=Lax/i);
     expect(header).toMatch(/Max-Age=540/i);
+  });
+
+  it.each([
+    ['signup', 'signup'],
+    ['login', null],
+    ['something else', null],
+  ])('with intent=%s asks the IdP for screen_hint=%s', async (intent, screenHint) => {
+    const { app } = createTestApp();
+
+    const { location } = await startLogin(app, `?intent=${intent}&returnTo=%2Fjobs`);
+
+    expect(location.searchParams.get('screen_hint')).toBe(screenHint);
   });
 
   it('starts a new state for every sign-in', async () => {
@@ -238,16 +282,28 @@ describe('GET /api/auth/callback/:provider', () => {
     expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
   });
 
-  it.each([
-    ['unverified', { emailVerified: false }],
-    ['missing', { email: '' }],
-  ])('refuses an account whose email is %s', async (_case, identity) => {
-    const { app } = createTestApp({ providers: [createFakeProvider(identity)] });
+  it('gives an unverified email no session and says why', async () => {
+    const { app, log } = createTestApp({
+      providers: [createFakeProvider({ emailVerified: false })],
+    });
+
+    const { response, session } = await signIn(app);
+
+    expect(response.get('Location')).toBe('/login?error=EMAIL_NOT_VERIFIED');
+    expect(session).toBeUndefined();
+    expect(log()).toContain('"reason":"email_not_verified"');
+  });
+
+  it('refuses a provider error, such as an id_token without an email', async () => {
+    const provider = createFakeProvider();
+    provider.handleCallback = () => Promise.reject(new MissingClaimError('email'));
+    const { app, log } = createTestApp({ providers: [provider] });
 
     const { response, session } = await signIn(app);
 
     expect(response.get('Location')).toBe('/login?error=AUTH_FAILED');
     expect(session).toBeUndefined();
+    expect(log()).toContain('"errorCode":"MISSING_EMAIL"');
   });
 
   it.each([
@@ -285,19 +341,79 @@ describe('GET /api/auth/callback/:provider', () => {
 });
 
 describe('POST /api/auth/logout', () => {
-  it('clears the session cookie', async () => {
-    const { app } = createTestApp();
+  async function logout(app: TestApp, session?: string) {
+    const req = request(app).post('/api/auth/logout').set('Origin', TEST_APP_ORIGIN);
+    const response = await (session === undefined ? req : req.set('Cookie', session)).expect(200);
+    return { response, redirectTo: LogoutResponseSchema.parse(response.body).redirectTo };
+  }
+
+  it('clears our cookie and sends the browser to end the IdP session too', async () => {
+    const { app, log } = createTestApp();
     const { session } = await signIn(app);
 
-    const response = await request(app)
-      .post('/api/auth/logout')
-      .set('Origin', TEST_APP_ORIGIN)
-      .set('Cookie', session ?? '')
-      .expect(204);
+    const { response, redirectTo } = await logout(app, session);
 
     expect(response.get('Set-Cookie')).toContainEqual(
       expect.stringMatching(/^vx_session=;.*Max-Age=0/i),
     );
+    const url = new URL(redirectTo);
+    expect(`${url.origin}${url.pathname}`).toBe('https://idp.example.com/logout');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      post_logout_redirect_uri: `${TEST_APP_ORIGIN}/login`,
+      logout_hint: IDP_SESSION_ID,
+    });
+    expect(log()).toContain('"idpLogout":true');
+    expect(log()).not.toContain(IDP_SESSION_ID);
+  });
+
+  it('ends the IdP session without a hint when the IdP sent no sid', async () => {
+    const withSid = createFakeProvider();
+    const provider: AuthProvider = {
+      ...withSid,
+      handleCallback: async (currentUrl, checks) => {
+        const { sessionId: _sessionId, ...identity } = await withSid.handleCallback(
+          currentUrl,
+          checks,
+        );
+        return identity;
+      },
+    };
+    const { app } = createTestApp({ providers: [provider] });
+    const { session } = await signIn(app);
+
+    const { redirectTo } = await logout(app, session);
+
+    expect(new URL(redirectTo).searchParams.has('logout_hint')).toBe(false);
+  });
+
+  it.each([
+    ['has no logout endpoint', 'none'],
+    ['is unreachable', 'unavailable'],
+  ] as const)('signs out locally when the IdP %s', async (_case, logoutSupport) => {
+    const { app } = createTestApp({
+      providers: [createFakeProvider({}, { logout: logoutSupport })],
+    });
+    const { session } = await signIn(app);
+
+    const { response, redirectTo } = await logout(app, session);
+
+    expect(redirectTo).toBe('/login');
+    expect(response.get('Set-Cookie')).toContainEqual(
+      expect.stringMatching(/^vx_session=;.*Max-Age=0/i),
+    );
+  });
+
+  it('sends a dev-login user, or nobody, straight to the login page', async () => {
+    const { app } = createTestApp();
+    const devLogin = await request(app)
+      .post('/api/auth/dev-login')
+      .set('Origin', TEST_APP_ORIGIN)
+      .send({ email: 'ada@example.com', name: 'Ada' })
+      .expect(200);
+    const devSession = cookieValue(devLogin.get('Set-Cookie'), 'vx_session');
+
+    expect((await logout(app, devSession)).redirectTo).toBe('/login');
+    expect((await logout(app)).redirectTo).toBe('/login');
   });
 
   it('is refused from another origin, so a foreign page cannot sign the user out', async () => {

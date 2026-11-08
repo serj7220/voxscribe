@@ -14,9 +14,14 @@ const SessionDataSchema = z.object({
   user: UserSchema,
   /** `Date.now()` at sign-in: iron-session v9 refuses `Date` objects. */
   issuedAt: z.number().int().positive(),
+  /** The IdP's session id (`sid`), so logout can end that session too. Not a token. */
+  idpSessionId: z.string().min(1).optional(),
 });
 
 type SessionData = z.infer<typeof SessionDataSchema>;
+
+/** What logout needs from the session it ended. */
+export type EndedSession = Pick<SessionData, 'user' | 'idpSessionId'>;
 
 export interface SessionsOptions {
   /** `SESSION_SECRET`, at least 32 characters (iron-session requires it). */
@@ -31,9 +36,14 @@ export interface Sessions {
   /** The signed-in user, or `undefined` for no, expired, tampered or outdated cookie. */
   read(req: IncomingMessage, res: ServerResponse, log: Logger): Promise<User | undefined>;
   /** Signs the user in: a new cookie replaces whatever was there. */
-  start(req: IncomingMessage, res: ServerResponse, user: User): Promise<void>;
-  /** Signs out: clears the cookie. */
-  end(req: IncomingMessage, res: ServerResponse): Promise<void>;
+  start(
+    req: IncomingMessage,
+    res: ServerResponse,
+    user: User,
+    idpSessionId?: string,
+  ): Promise<void>;
+  /** Signs out: clears the cookie, returns what it held (`undefined`: nobody, or unreadable). */
+  end(req: IncomingMessage, res: ServerResponse): Promise<EndedSession | undefined>;
 }
 
 /**
@@ -92,16 +102,32 @@ export function createSessions({ secret, ttlHours, secure }: SessionsOptions): S
       return parsed.data.user;
     },
 
-    async start(req, res, user) {
+    async start(req, res, user, idpSessionId) {
       const session = await getIronSession<SessionData>(req, res, options());
       session.user = user;
       session.issuedAt = Date.now();
+      // A new cookie replaces the old one, but the object may still carry its fields.
+      if (idpSessionId === undefined) {
+        delete session.idpSessionId;
+      } else {
+        session.idpSessionId = idpSessionId;
+      }
       await session.save();
     },
 
     async end(req, res) {
       const session = await getIronSession<SessionData>(req, res, options());
+      const parsed = SessionDataSchema.safeParse({
+        user: session.user,
+        issuedAt: session.issuedAt,
+        idpSessionId: session.idpSessionId,
+      });
       session.destroy();
+      if (!parsed.success) {
+        return undefined;
+      }
+      const { user, idpSessionId } = parsed.data;
+      return { user, ...(idpSessionId !== undefined && { idpSessionId }) };
     },
   };
 }
