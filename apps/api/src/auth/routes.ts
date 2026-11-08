@@ -1,6 +1,9 @@
 import {
+  type ApiErrorCode,
   type AuthProvidersResponse,
   AuthProvidersResponseSchema,
+  type LogoutResponse,
+  LogoutResponseSchema,
   type MeResponse,
   MeResponseSchema,
   UserSchema,
@@ -15,8 +18,18 @@ import { safeReturnTo } from './return-to';
 import type { Sessions } from './session';
 import type { LoginTransactions } from './transaction';
 
+const LOGIN_PATH = '/login';
+
 /** The SPA's login page shows a message for `?error=`; never a stack or a provider's text. */
-const LOGIN_ERROR_PATH = '/login?error=AUTH_FAILED';
+const loginErrorPath = (code: Extract<ApiErrorCode, 'AUTH_FAILED' | 'EMAIL_NOT_VERIFIED'>) =>
+  `${LOGIN_PATH}?error=${code}`;
+
+/**
+ * `?intent=signup` opens the IdP's sign-up screen instead of its sign-in. `screen_hint` is Auth0's
+ * parameter; other IdPs ignore unknown parameters (OIDC Core 3.1.2.1), so there it falls back to
+ * the sign-in page, which links to sign-up itself.
+ */
+const SIGNUP_PARAMS = { screen_hint: 'signup' } as const;
 
 export interface AuthRouterOptions {
   providers: readonly AuthProvider[];
@@ -31,7 +44,7 @@ export interface AuthRouterOptions {
   quota: QuotaTracker;
 }
 
-/** Why a sign-in failed — for the log only; the browser always gets `AUTH_FAILED`. */
+/** Why a sign-in failed — for the log; the browser gets `AUTH_FAILED` or `EMAIL_NOT_VERIFIED`. */
 type FailureReason =
   | 'unknown_provider'
   | 'provider_unavailable'
@@ -61,7 +74,10 @@ export function createAuthRouter({
   ) => {
     // Never the code, the tokens or the provider's message: names and OAuth error codes only.
     req.log.warn({ provider, reason, ...describeError(error) }, 'Login failed');
-    res.redirect(302, LOGIN_ERROR_PATH);
+    res.redirect(
+      302,
+      loginErrorPath(reason === 'email_not_verified' ? 'EMAIL_NOT_VERIFIED' : 'AUTH_FAILED'),
+    );
   };
 
   router.get('/auth/providers', (_req, res) => {
@@ -90,11 +106,10 @@ export function createAuthRouter({
     const codeVerifier = client.randomPKCECodeVerifier();
     let url: URL;
     try {
-      url = await provider.createAuthorizationUrl({
-        state,
-        nonce,
-        codeChallenge: await client.calculatePKCECodeChallenge(codeVerifier),
-      });
+      url = await provider.createAuthorizationUrl(
+        { state, nonce, codeChallenge: await client.calculatePKCECodeChallenge(codeVerifier) },
+        req.query['intent'] === 'signup' ? SIGNUP_PARAMS : undefined,
+      );
     } catch (error) {
       fail(req, res, provider.id, 'provider_unavailable', error);
       return;
@@ -138,7 +153,8 @@ export function createAuthRouter({
       fail(req, res, provider.id, 'provider_error', error);
       return;
     }
-    if (!identity.emailVerified || identity.email === '') {
+    // No session at all: an unverified email could belong to anyone — and land on an allowlist.
+    if (!identity.emailVerified) {
       fail(req, res, provider.id, 'email_not_verified');
       return;
     }
@@ -152,7 +168,7 @@ export function createAuthRouter({
       ...(identity.avatarUrl !== undefined && { avatarUrl: identity.avatarUrl }),
       ...resolveAccess(email, access),
     });
-    await sessions.start(req, res, user);
+    await sessions.start(req, res, user, identity.sessionId);
     req.log.info(
       { provider: user.provider, userId: user.id, role: user.role, allowed: user.allowed },
       'Login succeeded',
@@ -161,12 +177,29 @@ export function createAuthRouter({
     res.redirect(302, transaction.returnTo);
   });
 
+  // Ends our session, then sends the browser to the IdP to end its session too — otherwise the
+  // next "Sign in" would silently reuse it and nobody could switch accounts.
   router.post('/auth/logout', async (req, res) => {
-    await sessions.end(req, res);
-    if (req.user) {
-      req.log.info({ userId: req.user.id }, 'Logout');
+    const ended = await sessions.end(req, res);
+    const provider = ended && byId.get(ended.user.provider);
+    let redirectTo = LOGIN_PATH;
+    if (provider) {
+      try {
+        const url = await provider.createLogoutUrl({
+          ...(ended.idpSessionId !== undefined && { sessionId: ended.idpSessionId }),
+          postLogoutRedirectUri: `${appOrigin}${LOGIN_PATH}`,
+        });
+        redirectTo = url?.href ?? LOGIN_PATH;
+      } catch (error) {
+        // Our session is gone either way; the IdP's stays until it expires.
+        req.log.warn({ provider: provider.id, ...describeError(error) }, 'IdP logout unavailable');
+      }
     }
-    res.status(204).end();
+    if (ended) {
+      req.log.info({ userId: ended.user.id, idpLogout: redirectTo !== LOGIN_PATH }, 'Logout');
+    }
+    const body: LogoutResponse = LogoutResponseSchema.parse({ redirectTo });
+    res.json(body);
   });
 
   // Never a 401: "who am I?" has an answer for everyone, possibly "nobody". The quota only for

@@ -51,7 +51,7 @@ function setup(
     return provider.handleCallback(new URL(`${REDIRECT_URI}?${query.toString()}`), checks);
   };
 
-  return { idp, authorize, signIn };
+  return { idp, provider, authorize, signIn };
 }
 
 /** openid-client's message is generic ("invalid response encountered"); the reason is in `cause`. */
@@ -231,5 +231,42 @@ describe('OIDC provider', () => {
     await expect(
       signIn({ checks: { ...CHECKS, codeVerifier: 'w'.repeat(43) } }),
     ).rejects.toMatchObject({ code: 'OAUTH_RESPONSE_BODY_ERROR', error: 'invalid_grant' });
+  });
+});
+
+describe('OIDC provider logout', () => {
+  const POST_LOGOUT = 'http://localhost:5173/login';
+
+  it('ends the IdP session named by the sid, back to our login page', async () => {
+    const { idp, provider } = setup();
+
+    const url = await provider.createLogoutUrl({
+      sessionId: 'idp-session-1',
+      postLogoutRedirectUri: POST_LOGOUT,
+    });
+
+    expect(url?.href.split('?')[0]).toBe(idp.metadata.end_session_endpoint);
+    expect(Object.fromEntries(url?.searchParams ?? [])).toEqual({
+      client_id: FAKE_CLIENT_ID,
+      post_logout_redirect_uri: POST_LOGOUT,
+      logout_hint: 'idp-session-1',
+    });
+  });
+
+  it('still ends the IdP session without a sid (the IdP may ask to confirm)', async () => {
+    const { provider } = setup();
+
+    const url = await provider.createLogoutUrl({ postLogoutRedirectUri: POST_LOGOUT });
+
+    expect(url?.searchParams.has('logout_hint')).toBe(false);
+    expect(url?.searchParams.get('client_id')).toBe(FAKE_CLIENT_ID);
+  });
+
+  it('has no logout URL when the IdP has no end_session_endpoint', async () => {
+    const { provider } = setup({ endSession: false });
+
+    await expect(provider.createLogoutUrl({ postLogoutRedirectUri: POST_LOGOUT })).resolves.toBe(
+      undefined,
+    );
   });
 });

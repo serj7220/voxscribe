@@ -141,3 +141,18 @@ export const MeResponseSchema = z
   });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;
+
+/**
+ * Response of `POST /api/auth/logout`. Our session is already gone; the browser navigates to
+ * `redirectTo` — the IdP's logout page (https), which ends the IdP session too and returns to our
+ * `/login`, or our own path when there is no IdP session to end (dev login).
+ */
+export const LogoutResponseSchema = z.object({
+  redirectTo: z.union([
+    // Our own path; `//host` would be another site.
+    z.string().regex(/^\/(?!\/)/, 'A path on this site.'),
+    z.url({ protocol: /^https$/ }),
+  ]),
+});
+
+export type LogoutResponse = z.infer<typeof LogoutResponseSchema>;

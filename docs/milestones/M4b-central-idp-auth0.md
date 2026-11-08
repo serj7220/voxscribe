@@ -159,6 +159,18 @@ _(Claude Code: add ideas here instead of implementing them.)_
   rule (no network). **[template]**
 - Phase 2 (done): `OIDC_ISSUER` refuses a `/.well-known/` URL — for such a URL openid-client skips the
   issuer check (verified in its source).
+- Phase 3 (done, Auth0 docs checked 2026-11-08): Universal Login honours `screen_hint=signup`; Auth0 adds
+  `sid` to the id_token; `/oidc/logout` with `client_id` + `logout_hint=<sid>` skips the confirmation prompt
+  and validates `post_logout_redirect_uri` against the **application's** Allowed Logout URLs. Without
+  `id_token_hint` and without a matching `logout_hint` Auth0 asks the user to confirm — so we keep `sid` (an
+  id, not a token) in the session, never the id_token. `screen_hint` is Auth0 vocabulary: another IdP ignores
+  it and shows its sign-in page (OIDC Core: unknown parameters are ignored) — note in ADR-0009.
+- Phase 3 (done): the web's logout already parses `{ redirectTo }` but still navigates to `/login` itself —
+  Phase 4 switches it to `window.location.assign(redirectTo)`. `EMAIL_NOT_VERIFIED` web text is a
+  placeholder, IdP-neutral ("the link we sent you") instead of the spec's "Auth0 sent you", so the copy
+  survives an IdP swap — confirm in Phase 4.
+- Phase 3 (done): quota keyed by email changes nothing for jobs: ownership stays `user.id` (`oidc:<sub>`), so
+  a job started via Google isn't visible after signing in with email/password. Fine until account linking.
 - M5: in production `AUTH_MODE=oidc` without `OIDC_*` only logs a warning ("nobody can sign in");
   consider making it a startup error.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).

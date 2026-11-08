@@ -29,21 +29,21 @@ function createSessionApp(options: Partial<SessionsOptions> = {}) {
   const app = express();
   app.use(pinoHttp({ logger: pino({ level: 'silent' }) }));
   app.post('/login', async (req, res) => {
-    await sessions.start(req, res, user);
+    const sid = req.query['sid'];
+    await sessions.start(req, res, user, typeof sid === 'string' ? sid : undefined);
     res.status(204).end();
   });
   app.get('/whoami', async (req, res) => {
     res.json({ user: (await sessions.read(req, res, req.log)) ?? null });
   });
   app.post('/logout', async (req, res) => {
-    await sessions.end(req, res);
-    res.status(204).end();
+    res.json({ ended: (await sessions.end(req, res)) ?? null });
   });
   return { app, sessions };
 }
 
-async function signIn(app: express.Express): Promise<string> {
-  const response = await request(app).post('/login').expect(204);
+async function signIn(app: express.Express, query = ''): Promise<string> {
+  const response = await request(app).post(`/login${query}`).expect(204);
   const [cookie] = response.get('Set-Cookie') ?? [];
   if (cookie === undefined) {
     throw new Error('No session cookie was set');
@@ -179,8 +179,34 @@ describe('Sessions.end', () => {
     const { app } = createSessionApp();
     const cookie = toCookieHeader(await signIn(app));
 
-    const response = await request(app).post('/logout').set('Cookie', cookie).expect(204);
+    const response = await request(app).post('/logout').set('Cookie', cookie).expect(200);
 
     expect(response.get('Set-Cookie')?.[0]).toMatch(/^vx_session=;.*Max-Age=0/i);
+  });
+
+  it('returns the user and the IdP session id it ended, for the IdP logout', async () => {
+    const { app } = createSessionApp();
+    const cookie = toCookieHeader(await signIn(app, '?sid=idp-session-1'));
+
+    const response = await request(app).post('/logout').set('Cookie', cookie).expect(200);
+
+    expect(response.body).toEqual({ ended: { user, idpSessionId: 'idp-session-1' } });
+  });
+
+  it('returns no IdP session id when the IdP sent none', async () => {
+    const { app } = createSessionApp();
+    const cookie = toCookieHeader(await signIn(app));
+
+    const response = await request(app).post('/logout').set('Cookie', cookie).expect(200);
+
+    expect(response.body).toEqual({ ended: { user } });
+  });
+
+  it('returns nothing without a session', async () => {
+    const { app } = createSessionApp();
+
+    const response = await request(app).post('/logout').expect(200);
+
+    expect(response.body).toEqual({ ended: null });
   });
 });

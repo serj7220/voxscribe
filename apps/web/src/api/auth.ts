@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AuthProvidersResponseSchema,
   type DevLoginRequest,
+  LogoutResponseSchema,
   type MeResponse,
   MeResponseSchema,
 } from '@voxscribe/shared';
-import { z } from 'zod';
 
 import { apiFetch } from './client';
 
@@ -62,11 +62,14 @@ export function useDevLoginMutation() {
   });
 }
 
-/** `POST /api/auth/logout` answers 204; whatever the previous user had in the cache goes too. */
+/**
+ * `POST /api/auth/logout` answers `{ redirectTo }` (the IdP's logout page or `/login`); whatever
+ * the previous user had in the cache goes too.
+ */
 export function useLogoutMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiFetch('/auth/logout', z.undefined(), { method: 'POST' }),
+    mutationFn: () => apiFetch('/auth/logout', LogoutResponseSchema, { method: 'POST' }),
     onSuccess: () => {
       // Every `jobQueryKey(…)` — written out, since `jobs.ts` already imports from this module.
       queryClient.removeQueries({ queryKey: ['job'] });

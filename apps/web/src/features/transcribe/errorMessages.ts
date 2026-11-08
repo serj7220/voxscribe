@@ -74,6 +74,8 @@ const messages: Record<ApiRequestErrorCode, string> = {
   QUOTA_EXCEEDED: getQuotaExceededMessage(undefined),
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
   AUTH_FAILED: 'Sign-in failed. Please try again.',
+  // Placeholder; M4b Phase 4 settles the login page texts.
+  EMAIL_NOT_VERIFIED: 'Confirm your email with the link we sent you, then sign in again.',
   UPSTREAM_ERROR: 'The transcription service is having trouble. Please try again in a few minutes.',
   UPSTREAM_TIMEOUT: 'Transcription took too long. Try a shorter recording.',
   NOT_FOUND: 'Something went wrong. Please try again.',

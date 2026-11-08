@@ -189,21 +189,21 @@ Usage is kept in memory: a restart forgets today's minutes (M6 rebuilds them fro
 
 ### API
 
-| Method & path                      | Does                                                        | Success               |
-| ---------------------------------- | ----------------------------------------------------------- | --------------------- |
-| `GET /api/health`                  | Liveness and version                                        | `200`                 |
-| `GET /api/config`                  | The server's limits (`maxMediaDurationSec`)                 | `200 ConfigResponse`  |
-| `GET /api/me`                      | Who is signed in (`user: null` if nobody) and today's quota | `200 MeResponse`      |
-| `GET /api/auth/providers`          | The sign-in options this server has                         | `200`                 |
-| `GET /api/auth/login/:provider`    | Start a sign-in (`?returnTo=/path`) — a browser navigation  | `302` to the provider |
-| `GET /api/auth/callback/:provider` | The provider's redirect back; sets the session cookie       | `302` to `returnTo`   |
-| `POST /api/auth/logout`            | Clear the session                                           | `204`                 |
-| `POST /api/auth/dev-login`         | `{ email, name }` → a session without a provider (dev only) | `200 MeResponse`      |
-| `POST /api/jobs`                   | Upload a file (audio or video, ≤ 100 MB) and start a job    | `202 { jobId }`       |
-| `GET /api/jobs/:id`                | Current state of the job (`JobSnapshot`)                    | `200`                 |
-| `GET /api/jobs/:id/events`         | Live events: `snapshot` first, then stages, then the result | `text/event-stream`   |
-| `DELETE /api/jobs/:id`             | Cancel the job (a finished job stays as it is)              | `204`                 |
-| `POST /api/jobs/:id/summary`       | Summarize a finished transcript or translation (no body)    | `200 SummaryResponse` |
+| Method & path                      | Does                                                                                | Success               |
+| ---------------------------------- | ----------------------------------------------------------------------------------- | --------------------- |
+| `GET /api/health`                  | Liveness and version                                                                | `200`                 |
+| `GET /api/config`                  | The server's limits (`maxMediaDurationSec`)                                         | `200 ConfigResponse`  |
+| `GET /api/me`                      | Who is signed in (`user: null` if nobody) and today's quota                         | `200 MeResponse`      |
+| `GET /api/auth/providers`          | The sign-in options this server has                                                 | `200`                 |
+| `GET /api/auth/login/:provider`    | Start a sign-in (`?returnTo=/path`, `?intent=signup`) — a browser navigation        | `302` to the provider |
+| `GET /api/auth/callback/:provider` | The provider's redirect back; sets the session cookie (not for an unverified email) | `302` to `returnTo`   |
+| `POST /api/auth/logout`            | Clear the session; `redirectTo` = the IdP's logout page or `/login`                 | `200 { redirectTo }`  |
+| `POST /api/auth/dev-login`         | `{ email, name }` → a session without a provider (dev only)                         | `200 MeResponse`      |
+| `POST /api/jobs`                   | Upload a file (audio or video, ≤ 100 MB) and start a job                            | `202 { jobId }`       |
+| `GET /api/jobs/:id`                | Current state of the job (`JobSnapshot`)                                            | `200`                 |
+| `GET /api/jobs/:id/events`         | Live events: `snapshot` first, then stages, then the result                         | `text/event-stream`   |
+| `DELETE /api/jobs/:id`             | Cancel the job (a finished job stays as it is)                                      | `204`                 |
+| `POST /api/jobs/:id/summary`       | Summarize a finished transcript or translation (no body)                            | `200 SummaryResponse` |
 
 The `/api/jobs*` routes need a session of an allowed user (`401 UNAUTHENTICATED`,
 `403 NOT_ALLOWED`), and a job is visible only to its owner — anyone else gets `404`. Every

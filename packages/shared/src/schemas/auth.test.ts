@@ -4,6 +4,7 @@ import {
   AUTH_PROVIDER_IDS,
   AuthProvidersResponseSchema,
   DevLoginRequestSchema,
+  LogoutResponseSchema,
   MeResponseSchema,
   QuotaSchema,
   UserIdSchema,
@@ -172,5 +173,23 @@ describe('MeResponseSchema', () => {
     ['an invalid user', { user: { ...user, email: 'x' } }],
   ])('rejects %s', (_case, body) => {
     expect(MeResponseSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('LogoutResponseSchema', () => {
+  it.each([
+    ['our login page', '/login'],
+    ['the IdP logout page', 'https://tenant.eu.auth0.com/oidc/logout?client_id=x'],
+  ])('accepts %s', (_case, redirectTo) => {
+    expect(LogoutResponseSchema.parse({ redirectTo })).toEqual({ redirectTo });
+  });
+
+  it.each([
+    ['a protocol-relative URL', '//evil.example'],
+    ['an http URL', 'http://tenant.eu.auth0.com/oidc/logout'],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['a relative path', 'login'],
+  ])('rejects %s', (_case, redirectTo) => {
+    expect(LogoutResponseSchema.safeParse({ redirectTo }).success).toBe(false);
   });
 });

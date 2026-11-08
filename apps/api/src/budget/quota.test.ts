@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 
 import { createQuotaTracker, type QuotaOptions } from './quota';
 
-const ADA = { id: 'oidc:ada', role: 'user' } as const;
-const GRACE = { id: 'oidc:grace', role: 'user' } as const;
-const ROOT = { id: 'oidc:root', role: 'admin' } as const;
+const ADA = { email: 'ada@example.com', role: 'user' } as const;
+const GRACE = { email: 'grace@example.com', role: 'user' } as const;
+const ROOT = { email: 'root@example.com', role: 'admin' } as const;
 
 const MIN = 60;
 
@@ -65,6 +65,18 @@ describe('QuotaTracker', () => {
     expect(tracker.quotaOf(ADA)).toMatchObject({ usedTodayMin: 7.5, remainingTodayMin: 22.5 });
     // Someone else's minutes are their own.
     expect(tracker.quotaOf(GRACE)).toMatchObject({ usedTodayMin: 0, remainingTodayMin: 30 });
+  });
+
+  it('shares one budget between two sign-in methods with the same email', () => {
+    const { tracker } = createTracker();
+    // At the IdP, Google and email/password are two accounts (two `sub`s, two user ids).
+    const viaGoogle = { id: 'oidc:google-oauth2|1', ...ADA };
+    const viaPassword = { id: 'oidc:auth0|2', ...ADA };
+
+    tracker.forUser(viaGoogle).reserve(20 * MIN);
+
+    expect(tracker.quotaOf(viaPassword)).toMatchObject({ usedTodayMin: 20, remainingTodayMin: 10 });
+    expect(thrown(() => tracker.forUser(viaPassword).reserve(11 * MIN))).toMatchObject(quotaError);
   });
 
   it('gives the minutes back on release, once', () => {

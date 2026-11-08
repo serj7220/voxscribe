@@ -131,7 +131,7 @@ describe('header', () => {
   it('signs out: clears the user and goes to the login page', async () => {
     const { routes: api, fetchMock } = installFakeApi({
       'GET /api/me': signedIn({ user: ada, quota }),
-      'POST /api/auth/logout': () => new Response(null, { status: 204 }),
+      'POST /api/auth/logout': () => Response.json({ redirectTo: '/login' }),
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
     const { location } = renderApp('/');
@@ -149,7 +149,7 @@ describe('header', () => {
   it('lets a user who is not allowed sign out to use another account', async () => {
     const { routes: api } = installFakeApi({
       'GET /api/me': signedIn({ user: eve }),
-      'POST /api/auth/logout': () => new Response(null, { status: 204 }),
+      'POST /api/auth/logout': () => Response.json({ redirectTo: '/login' }),
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
     const { location } = renderApp('/');

@@ -98,6 +98,20 @@ export function createOidcProvider({
       // the `sid` claim, not the id_token.
       return toIdentity(claims);
     },
+
+    async createLogoutUrl({ sessionId, postLogoutRedirectUri }) {
+      const config = await getConfiguration();
+      if (config.serverMetadata().end_session_endpoint === undefined) {
+        return undefined;
+      }
+      // `client_id` (added by openid-client) makes the IdP check the redirect against this
+      // application's allowed logout URLs. `logout_hint` = the IdP session to end: with it Auth0
+      // skips its "log out?" prompt, without the id_token we chose not to keep (`id_token_hint`).
+      return client.buildEndSessionUrl(config, {
+        post_logout_redirect_uri: postLogoutRedirectUri,
+        ...(sessionId !== undefined && { logout_hint: sessionId }),
+      });
+    },
   };
 }
 

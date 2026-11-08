@@ -10,6 +10,8 @@ export interface FakeIssuerOptions {
   issuer?: string;
   /** The `issuer` the discovery document states — differs from `issuer` to test the check. */
   discoveredIssuer?: string;
+  /** Whether discovery lists an `end_session_endpoint` (RP-initiated logout). Default `true`. */
+  endSession?: boolean;
 }
 
 /** `undefined` removes a default claim. */
@@ -30,6 +32,7 @@ interface PendingCode {
 export function createFakeIssuer({
   issuer = FAKE_ISSUER,
   discoveredIssuer = issuer,
+  endSession = true,
 }: FakeIssuerOptions = {}) {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'key-1', alg: 'RS256', use: 'sig' };
@@ -39,7 +42,7 @@ export function createFakeIssuer({
     authorization_endpoint: endpoint('authorize'),
     token_endpoint: endpoint('oauth/token'),
     jwks_uri: endpoint('.well-known/jwks.json'),
-    end_session_endpoint: endpoint('oidc/logout'),
+    ...(endSession && { end_session_endpoint: endpoint('oidc/logout') }),
     response_types_supported: ['code'],
     subject_types_supported: ['public'],
     id_token_signing_alg_values_supported: ['RS256'],

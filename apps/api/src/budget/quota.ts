@@ -11,7 +11,11 @@ export interface QuotaOptions {
   now?: () => number;
 }
 
-export type QuotaUser = Pick<User, 'id' | 'role'>;
+/**
+ * Keyed by the verified email, not the user id: at the IdP, Google and email/password with the
+ * same email are two accounts (two `sub`s) — one person, one daily budget.
+ */
+export type QuotaUser = Pick<User, 'email' | 'role'>;
 
 /** Minutes held for one job; given back only if the job ends before any paid call. */
 export interface Reservation {
@@ -58,8 +62,8 @@ const roundMin = (sec: number) => Math.round(sec / 6) / 10;
 const floorMin = (sec: number) => Math.floor(sec / 6) / 10;
 
 /**
- * Daily budget in minutes of audio — what transcription is billed by. In memory, keyed by user
- * id and UTC day; a restart forgets today's usage (M6 rebuilds it from the audit log).
+ * Daily budget in minutes of audio — what transcription is billed by. In memory, keyed by the
+ * user's email (see `QuotaUser`) and UTC day; a restart forgets today's usage (M6 rebuilds it from the audit log).
  *
  * Reserved minutes count as used at once, so two jobs started together can't both squeeze
  * through the last few minutes.
@@ -88,7 +92,7 @@ export function createQuotaTracker({
     if (user.role === 'admin') {
       return { personal: Infinity, global };
     }
-    return { personal: Math.max(0, userLimitSec - (perUserSec.get(user.id) ?? 0)), global };
+    return { personal: Math.max(0, userLimitSec - (perUserSec.get(user.email) ?? 0)), global };
   };
 
   const exceeded = (message: string) =>
@@ -119,7 +123,7 @@ export function createQuotaTracker({
           }
 
           const day = today();
-          day.perUserSec.set(user.id, (day.perUserSec.get(user.id) ?? 0) + durationSec);
+          day.perUserSec.set(user.email, (day.perUserSec.get(user.email) ?? 0) + durationSec);
           day.totalSec += durationSec;
 
           let released = false;
@@ -130,7 +134,7 @@ export function createQuotaTracker({
                 return;
               }
               released = true;
-              day.perUserSec.set(user.id, (day.perUserSec.get(user.id) ?? 0) - durationSec);
+              day.perUserSec.set(user.email, (day.perUserSec.get(user.email) ?? 0) - durationSec);
               day.totalSec -= durationSec;
             },
           };
@@ -143,7 +147,7 @@ export function createQuotaTracker({
       const isAdmin = user.role === 'admin';
       return {
         dailyLimitMin: isAdmin ? null : dailyMinutesPerUser,
-        usedTodayMin: roundMin(today().perUserSec.get(user.id) ?? 0),
+        usedTodayMin: roundMin(today().perUserSec.get(user.email) ?? 0),
         remainingTodayMin: floorMin(Math.min(personal, global)),
         resetsAt: nextUtcMidnight(now()),
       };
