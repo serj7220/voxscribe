@@ -1,6 +1,8 @@
 # 0007. Sign-in through a BFF: OIDC/OAuth on the server, encrypted cookie sessions
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0009](0009-central-idp-auth0.md) — the direct Google,
+  GitHub and Microsoft adapters were replaced by one central IdP (Auth0) behind a generic OIDC
+  adapter. The BFF, PKCE + state + nonce and the cookie session stand.
 - **Date:** 2026-11-06
 
 ## Context
@@ -82,6 +84,6 @@ From M4 every paid call needs a known, allowed user. Requirements:
 - **Negative:** one sign-in transaction per browser — starting a second sign-in in another tab
   makes the first one fail (`AUTH_FAILED`, `reason: no_transaction`). Acceptable.
 - **Negative:** Microsoft sign-in depends on optional claims set in the app registration; a
-  personal account that doesn't get `xms_edov` can't sign in (see `docs/auth-setup.md`).
+  personal account that doesn't get `xms_edov` can't sign in (the guide, `docs/auth-setup.md`, was removed with the adapters in M4b).
 - **Follow-ups:** production redirect URIs and `__Host-` cookies over HTTPS (M5); account linking
   across providers, MFA and a user management UI are out of scope.

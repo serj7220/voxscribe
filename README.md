@@ -5,8 +5,8 @@
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
-> jobs with live progress, behind sign-in with daily quotas; one central identity provider and
-> deployment are next — see the [roadmap](#roadmap).
+> jobs with live progress, behind sign-in (one central identity provider) with daily quotas;
+> deployment is next — see the [roadmap](#roadmap).
 
 ## Features
 
@@ -35,12 +35,15 @@ Upload a video or audio file — get a transcript, a translation or a summary in
   context ([ADR-0006](docs/adr/0006-transcription-segments.md))
 - Long transcripts are translated in chunks, in parallel, and joined back in order
   ([ADR-0003](docs/adr/0003-llm-step-chunking-and-prompts.md))
-- **Sign-in through the app's own backend-for-frontend**: the server runs the OAuth / OpenID
-  Connect flow (PKCE, state, nonce) and the browser only gets an httpOnly session cookie — no
-  tokens in JavaScript. Only verified emails, an email allowlist and an admin role
-  ([ADR-0007](docs/adr/0007-bff-oidc-cookie-sessions.md)). The direct Google / GitHub / Microsoft
-  adapters from M4 are gone; M4b (in progress) connects one identity provider (Auth0). Locally, a
-  dev login works without any provider
+- **Sign-in with one central identity provider** — Auth0's hosted page with "Continue with Google"
+  and email + password (sign-up and email verification included); VoxScribe never sees a password.
+  The server talks to it through **one generic OpenID Connect adapter**, so swapping the IdP is an
+  env change ([ADR-0009](docs/adr/0009-central-idp-auth0.md)). Authentication lives in the IdP,
+  authorization in VoxScribe: only verified emails, an email allowlist and an admin role. Sign-out
+  ends the IdP session too
+- **A backend-for-frontend**: the server runs the OpenID Connect flow (PKCE, state, nonce) and the
+  browser only gets an httpOnly session cookie — no tokens in JavaScript
+  ([ADR-0007](docs/adr/0007-bff-oidc-cookie-sessions.md)). Locally, a dev login works without any IdP
 - **Budget protection**: a daily quota per user in minutes of audio, a server-wide daily cap, rate
   limits, and every check runs before a paid call. Each job is private to its owner
   ([ADR-0008](docs/adr/0008-budget-protection.md))
@@ -89,6 +92,7 @@ packages/
 docs/
   adr/        Architecture Decision Records
   milestones/ Milestone specs
+  auth0-setup.md  Setting up the Auth0 tenant and application for sign-in
 ```
 
 The web app and the API are served from one origin: the SPA calls `/api/*`. In development, Vite
@@ -170,12 +174,26 @@ variable. Why providers sit behind an interface:
 
 ### Sign-in
 
-M4b is moving sign-in to one central identity provider (Auth0); until it lands, the dev login is
-the only way in. Its setup guide comes with M4b.
+Real sign-in goes through **Auth0 Universal Login**: "Sign in" and "Create account" on our login
+page lead to Auth0's page (Google or email + password) and back. Setting up a development tenant
+and application, step by step: [`docs/auth0-setup.md`](docs/auth0-setup.md). Then in `.env`:
 
-The redirect URI is `<APP_ORIGIN>/api/auth/callback/<provider>` — in development
+```sh
+OIDC_ISSUER=https://<your tenant>.eu.auth0.com/   # the issuer, with the trailing slash
+OIDC_CLIENT_ID=…
+OIDC_CLIENT_SECRET=…
+```
+
+All three or none; without them only the dev login works. The callback URL to register is
+`<APP_ORIGIN>/api/auth/callback/oidc`, the logout URL `<APP_ORIGIN>/login` — in development
 `http://localhost:5173/…`, through the Vite proxy, so the browser sees one origin as in
 production. `AUTH_MODE=dev` is refused when `NODE_ENV=production`.
+
+- An **unverified email** (a new email + password account before its confirmation link) gets no
+  session — the login page says what to do.
+- **Sign out** ends our session and Auth0's, so the next sign-in asks for the account again.
+- Google and email + password with the same email are two Auth0 accounts, but share **one daily
+  quota** (it is keyed by the verified email).
 
 Who may do what:
 
