@@ -53,6 +53,7 @@ describe('loadEnv', () => {
       ADMIN_EMAILS: [],
       DAILY_MINUTES_PER_USER: 30,
       GLOBAL_DAILY_MINUTES: 180,
+      OIDC: undefined,
     });
   });
 
@@ -177,6 +178,78 @@ describe('loadEnv', () => {
       ALLOWED_EMAILS: ['ada@example.com', 'grace@example.com'],
       ALLOWED_EMAIL_DOMAINS: ['team.dev', 'example.org'],
       ADMIN_EMAILS: ['root@example.com'],
+    });
+  });
+
+  describe('OIDC provider', () => {
+    const OIDC = {
+      OIDC_ISSUER: 'https://tenant.eu.auth0.com/',
+      OIDC_CLIENT_ID: 'client-id',
+      OIDC_CLIENT_SECRET: 'client-secret',
+    };
+
+    it('turns the provider on when issuer, client id and secret are set', () => {
+      const env = loadEnv({ ...FAKES, ...OIDC });
+
+      expect(env.OIDC).toEqual({
+        issuer: 'https://tenant.eu.auth0.com/',
+        clientId: 'client-id',
+        clientSecret: 'client-secret',
+        label: 'Auth0',
+      });
+      expect(env).not.toHaveProperty('OIDC_CLIENT_SECRET');
+    });
+
+    it('reads the button label', () => {
+      const env = loadEnv({ ...FAKES, ...OIDC, OIDC_PROVIDER_LABEL: 'Company SSO' });
+
+      expect(env.OIDC?.label).toBe('Company SSO');
+    });
+
+    it.each([
+      ['a bare host', 'https://tenant.eu.auth0.com', 'https://tenant.eu.auth0.com/'],
+      [
+        'a path issuer',
+        'https://sso.example.com/realms/apps',
+        'https://sso.example.com/realms/apps',
+      ],
+    ])('keeps %s as the IdP states it (a bare host gets its slash)', (_case, value, issuer) => {
+      expect(loadEnv({ ...FAKES, ...OIDC, OIDC_ISSUER: value }).OIDC?.issuer).toBe(issuer);
+    });
+
+    it('leaves the provider off when none of the three is set', () => {
+      const env = loadEnv({
+        ...FAKES,
+        OIDC_ISSUER: '',
+        OIDC_CLIENT_ID: '',
+        OIDC_CLIENT_SECRET: '',
+      });
+
+      expect(env.OIDC).toBeUndefined();
+    });
+
+    it('exits naming every missing variable when only some are set', () => {
+      const { stderr } = mockExit();
+
+      expect(() => loadEnv({ ...FAKES, OIDC_CLIENT_ID: 'client-id' })).toThrow(
+        'process.exit called',
+      );
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('at OIDC_ISSUER'));
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('at OIDC_CLIENT_SECRET'));
+    });
+
+    it.each([
+      ['an http issuer', 'http://tenant.eu.auth0.com/'],
+      ['the discovery URL', 'https://tenant.eu.auth0.com/.well-known/openid-configuration'],
+      ['an issuer with a query', 'https://tenant.eu.auth0.com/?x=1'],
+      ['not a URL', 'tenant.eu.auth0.com'],
+    ])('exits on %s', (_case, value) => {
+      const { stderr } = mockExit();
+
+      expect(() => loadEnv({ ...FAKES, ...OIDC, OIDC_ISSUER: value })).toThrow(
+        'process.exit called',
+      );
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('OIDC_ISSUER'));
     });
   });
 
