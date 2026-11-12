@@ -9,7 +9,7 @@ export interface RateLimit {
 }
 
 export interface RateLimitsOptions {
-  /** `/api/auth/*` per IP: slows down floods of sign-in starts and dev-login guessing. */
+  /** Sign-in starts and dev logins per IP: slows down floods of them and dev-login guessing. */
   auth: RateLimit;
   /** `POST /api/jobs` per user: each job may cost money, even within the daily minutes. */
   createJob: RateLimit;
@@ -29,10 +29,19 @@ export interface RateLimits {
   api: RequestHandler;
 }
 
+/** The SPA's login page explains `?error=RATE_LIMITED`. */
+const RATE_LIMITED_LOGIN_PATH = '/login?error=RATE_LIMITED';
+
+interface LimiterOptions {
+  message: string;
+  keyGenerator?: (req: Request) => string;
+  /** A browser navigation here (the sign-in start is a full page load) gets the login page. */
+  sendBrowsersToLogin?: boolean;
+}
+
 function limiter(
   { limit, windowMs }: RateLimit,
-  message: string,
-  keyGenerator?: (req: Request) => string,
+  { message, keyGenerator, sendBrowsersToLogin = false }: LimiterOptions,
 ): RequestHandler {
   return rateLimit({
     limit,
@@ -40,7 +49,11 @@ function limiter(
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     ...(keyGenerator && { keyGenerator }),
-    handler: (_req, _res, next) => {
+    handler: (req, res, next) => {
+      if (sendBrowsersToLogin && req.method === 'GET' && req.accepts(['json', 'html']) === 'html') {
+        res.redirect(302, RATE_LIMITED_LOGIN_PATH);
+        return;
+      }
       next(new HttpError(429, 'RATE_LIMITED', message));
     },
   });
@@ -53,17 +66,20 @@ function limiter(
  * is keyed by user, so it holds for users behind the same NAT and for one user on many IPs.
  *
  * Over the limit → 429 `RATE_LIMITED` in the `ApiError` shape, with `RateLimit` / `Retry-After`
- * headers (IETF draft 8) that tell the client when to try again.
+ * headers (IETF draft 8) that tell the client when to try again. A browser that navigated to a
+ * sign-in start goes to `/login?error=RATE_LIMITED` instead.
  */
 export function createRateLimits(options: RateLimitsOptions = DEFAULT_RATE_LIMITS): RateLimits {
   return {
-    auth: limiter(options.auth, 'Too many sign-in attempts. Please wait and try again.'),
-    createJob: limiter(
-      options.createJob,
-      'You have started too many jobs in a short time. Please wait and try again.',
+    auth: limiter(options.auth, {
+      message: 'Too many sign-in attempts. Please wait and try again.',
+      sendBrowsersToLogin: true,
+    }),
+    createJob: limiter(options.createJob, {
+      message: 'You have started too many jobs in a short time. Please wait and try again.',
       // Runs after `requireAllowed`, so there is always a user here.
-      (req) => req.user?.id ?? 'anonymous',
-    ),
-    api: limiter(options.api, 'Too many requests. Please wait and try again.'),
+      keyGenerator: (req) => req.user?.id ?? 'anonymous',
+    }),
+    api: limiter(options.api, { message: 'Too many requests. Please wait and try again.' }),
   };
 }

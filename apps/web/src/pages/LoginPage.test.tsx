@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { AuthProvidersResponse, MeResponse } from '@voxscribe/shared';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '../app/query-client';
 import { routes } from '../app/router';
@@ -108,6 +108,55 @@ describe('LoginPage', () => {
     );
     // Sign-in stays on offer: after the link, signing in again is the next step.
     expect(await link('Sign in')).toBeDefined();
+  });
+
+  it('shows the error once: the code leaves the address, the way back stays', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () => Response.json(providers),
+    });
+
+    const { location } = renderLogin('/login?returnTo=%2Fjobs&error=EMAIL_NOT_VERIFIED');
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Confirm your email first/);
+    await vi.waitFor(() => {
+      expect(location()).toBe('/login?returnTo=%2Fjobs');
+    });
+    // Still on screen after the address changed; a reload of the clean address won't show it.
+    expect(screen.getByRole('alert')).toBeDefined();
+    expect((await link('Sign in')).getAttribute('href')).toBe(
+      '/api/auth/login/oidc?returnTo=%2Fjobs',
+    );
+  });
+
+  it('asks to wait, not to reload, when the sign-in options are rate limited', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () =>
+        Response.json(
+          { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
+          { status: 429 },
+        ),
+    });
+
+    renderLogin('/login');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Too many requests. Please wait a moment and try again.',
+    );
+  });
+
+  it('says to wait when the server refused a sign-in start over its limit', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () => Response.json(providers),
+    });
+
+    renderLogin('/login?error=RATE_LIMITED');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Too many requests. Please wait a moment and try again.',
+    );
   });
 
   it('treats an unknown error code as a failed sign-in', async () => {

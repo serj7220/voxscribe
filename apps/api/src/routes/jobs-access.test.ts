@@ -236,24 +236,60 @@ describe('rate limits', () => {
     await createJob(app, GRACE);
   });
 
-  it('limits the auth routes per client', async () => {
-    const app = createTestApp({
-      app: {
-        rateLimits: {
-          auth: { limit: 2, windowMs: 60_000 },
-          createJob: { limit: 100, windowMs: 60_000 },
-          api: { limit: 100, windowMs: 60_000 },
+  describe('sign-in attempts', () => {
+    const createAuthLimitedApp = () =>
+      createTestApp({
+        app: {
+          rateLimits: {
+            auth: { limit: 2, windowMs: 60_000 },
+            createJob: { limit: 100, windowMs: 60_000 },
+            api: { limit: 100, windowMs: 60_000 },
+          },
         },
-      },
+      });
+    const devLogin = (app: ReturnType<typeof createTestApp>) =>
+      request(app)
+        .post('/api/auth/dev-login')
+        .set('Origin', TEST_APP_ORIGIN)
+        .send({ email: 'ada@example.com', name: 'Ada' });
+
+    it('counts sign-in starts and dev logins together, per client', async () => {
+      const app = createAuthLimitedApp();
+      await request(app).get('/api/auth/login/oidc').expect(302);
+      await devLogin(app).expect(200);
+
+      const response = await devLogin(app).expect(429);
+
+      expect(ApiErrorSchema.parse(response.body).error.code).toBe('RATE_LIMITED');
+      expect(response.get('RateLimit')).toBeDefined();
     });
-    await request(app).get('/api/auth/providers').expect(200);
-    await request(app).get('/api/auth/providers').expect(200);
 
-    const response = await request(app).get('/api/auth/providers').expect(429);
+    it('sends a browser that navigated to a sign-in start back to the login page', async () => {
+      const app = createAuthLimitedApp();
+      await devLogin(app).expect(200);
+      await devLogin(app).expect(200);
 
-    expect(ApiErrorSchema.parse(response.body).error.code).toBe('RATE_LIMITED');
-    // Other routes have their own, larger limit.
-    await request(app).get('/api/health').expect(200);
+      const response = await request(app)
+        .get('/api/auth/login/oidc')
+        .set('Accept', 'text/html,application/xhtml+xml,*/*;q=0.8')
+        .expect(302);
+
+      expect(response.get('Location')).toBe('/login?error=RATE_LIMITED');
+    });
+
+    it('leaves the rest of a sign-in round trip to the general limit', async () => {
+      const app = createAuthLimitedApp();
+      await devLogin(app).expect(200);
+      await devLogin(app).expect(200);
+
+      // The login page, `/me` and logout run on every round trip: many sign-ins in a row
+      // (or a tester) mustn't lock the login page itself.
+      for (let i = 0; i < 3; i += 1) {
+        await request(app).get('/api/auth/providers').expect(200);
+        await request(app).get('/api/me').expect(200);
+        await request(app).post('/api/auth/logout').set('Origin', TEST_APP_ORIGIN).expect(200);
+      }
+    });
   });
 
   it.each([

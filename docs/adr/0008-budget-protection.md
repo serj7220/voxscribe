@@ -42,8 +42,9 @@ Layers, each one before any upstream call:
    refunded; once the first call has started they stay charged — including for long recordings
    transcribed in segments ([ADR-0006](0006-transcription-segments.md)): cancelling at segment 1
    of 5 refunds nothing. A refund goes only into the day the minutes were taken from.
-6. **Rate limits** (`express-rate-limit`, `ApiError` shape, `RATE_LIMITED`): auth routes 20 per
-   15 min per IP; job creation 10 per hour per user; the whole API 300 per 5 min per IP.
+6. **Rate limits** (`express-rate-limit`, `ApiError` shape, `RATE_LIMITED`): sign-in starts and dev
+   logins 20 per 15 min per IP (M4b: was all of `/api/auth/*`, which locked the login page itself
+   after a few sign-in round trips); job creation 10 per hour per user; the whole API 300 per 5 min per IP.
    `TRUST_PROXY` must be set behind Caddy/Cloudflare (M5), otherwise every request has the proxy's
    IP and one limit covers everyone.
 7. **In memory.** Usage lives in the API process, like the jobs.

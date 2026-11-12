@@ -128,11 +128,17 @@ PowerShell: `Invoke-RestMethod https://<your domain>/.well-known/openid-configur
 | 1   | **Sign in** → Auth0 page → Continue with Google                      | Back in VoxScribe, signed in; header shows your name                                 |
 | 2   | **Create account** → email + password (an allowed email)             | Auth0 opens on the sign-up screen; verification email arrives                        |
 | 3   | Before clicking the link: back in VoxScribe                          | Login page: "Confirm your email first…", not signed in                               |
-| 4   | Click the link, then **Sign in** again                               | Signed in                                                                            |
+| 4   | Click the link, then **Sign in** again                               | Signed in, no password asked: the Auth0 session from the sign-up is still on         |
 | 5   | **Sign out**, then **Sign in** (email + password account)            | Auth0 asks for the account again (no silent sign-in); no "log out?" prompt on logout |
 | 6   | Sign in with an email **not** in `ALLOWED_EMAILS`                    | "No access" page; **Sign in with another account** lets you switch                   |
 | 7   | Open `http://localhost:5173/?extraction=server` signed out → sign in | You come back to `/?extraction=server` (`returnTo`)                                  |
 | 8   | Google and email + password with the **same** email                  | Two Auth0 users, **one** daily quota (`/api/me` shows the same minutes used)         |
+
+On `localhost`, Auth0 shows an **"Authorize App"** screen ("… is requesting access to your …
+account") on **every** sign-in: a `localhost` callback URL can't prove which application it
+belongs to, so Auth0 asks the user to confirm it (its measure against app impersonation). Click
+**Accept**. It can't be switched off for `localhost`, and shouldn't be; a first-party application
+on a real `https` domain doesn't get it.
 
 The API log has one line per sign-in (`Login succeeded` / `Login failed` with a `reason`) and per
 logout (`Logout`, `idpLogout: true`) — never codes, tokens, the `sid` or cookies.
@@ -149,6 +155,9 @@ logout (`Logout`, `idpLogout: true`) — never codes, tokens, the `sid` or cooki
 | Auth0 asks "log out?" on sign-out                                      | No `sid` in the session (signed in before this version) — sign in again                  |
 | Auth0 error page on logout ("invalid logout URL")                      | Allowed Logout URLs must contain `<APP_ORIGIN>/login`                                    |
 | Sign-out returns to VoxScribe, next sign-in is silent                  | `end_session_endpoint` missing from discovery (step 9) — the log says `idpLogout: false` |
+| "Authorize App" screen on every sign-in                                | Expected on `localhost` (see step 10) — click Accept                                     |
+| Login page: "Too many requests. Please wait…"                          | Over 20 sign-in starts in 15 min from one IP — wait, or restart the API (in-memory)      |
+| No verification email                                                  | Check the spam folder; the built-in provider's sender has a poor reputation (step 5)     |
 
 ## Swapping the IdP
 
