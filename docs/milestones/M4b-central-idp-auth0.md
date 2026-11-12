@@ -133,7 +133,7 @@ Claude Code first writes **`docs/auth0-setup.md`** with these steps; the develop
 - [x] One generic OIDC provider; swapping the IdP needs only env changes
 - [x] Direct Google/GitHub/Microsoft code and env are gone
 - [x] Allowlist, roles, quota (by verified email), ownership, rate limits work as in M4
-- [ ] Fakes in tests; CI green; no tokens/codes/secrets in logs
+- [x] Fakes in tests; CI green; no tokens/codes/secrets in logs
 - [x] `docs/auth0-setup.md`, README and the new ADR in place
 
 ## Out of scope for M4b
