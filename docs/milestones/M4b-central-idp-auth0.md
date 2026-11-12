@@ -181,6 +181,21 @@ _(Claude Code: add ideas here instead of implementing them.)_
   unverified account). After clicking the verification link, does "Sign in" return a fresh id_token with
   `email_verified: true` silently? And can such a user switch to another account (no IdP logout happened)?
   If not: send `prompt=login` on the next sign-in, or end the IdP session on `EMAIL_NOT_VERIFIED` too.
+  **Result (2026-11-12):** after the link, "Sign in" passes without the password (the Auth0 session from the
+  sign-up) — the developer finds that convenient, so no `prompt=login`.
+- Phase 5 (done): the `EMAIL_NOT_VERIFIED` message lived in the address (`/login?error=…`) and came back on
+  every reload, even after the email was confirmed. Now the login page reads `error` once into state and
+  removes it from the address (`replace`), keeping `returnTo`.
+- Phase 5 (done, found in the real run): the M4 auth rate limit (20 / 15 min per IP) covered all of
+  `/api/auth/*`, so the login page's `GET /auth/providers`, the callback and logout counted too — after 4–5
+  sign-in round trips the login page showed "Could not load the sign-in options. Please reload" (a reload
+  can't help). Now the limit covers only sign-in starts (`/auth/login/*`) and `/auth/dev-login`; the rest
+  stays under the general `/api` limit. A browser navigating to a limited sign-in start goes to
+  `/login?error=RATE_LIMITED` instead of raw JSON; the login page says "please wait" for `RATE_LIMITED`.
+- Phase 5 (Auth0 docs checked 2026-11-12): on `localhost` Auth0 shows an "Authorize App" confirmation on
+  **every** sign-in — a `localhost` callback is a non-verifiable redirect URI, so even a first-party app with
+  consent skipped gets it (measure against app impersonation; not to be disabled). Documented in
+  `docs/auth0-setup.md`. **M5:** check that the production app on its `https` domain doesn't show it.
 - M5: in production `AUTH_MODE=oidc` without `OIDC_*` only logs a warning ("nobody can sign in");
   consider making it a startup error.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).

@@ -99,7 +99,9 @@ export function createApp({
   // For every route, before any of them runs: no route can forget the CSRF check, and every
   // handler (and guard) sees `req.user`.
   app.use('/api', limits.api);
-  app.use('/api/auth', limits.auth);
+  // Only where a sign-in attempt starts: the login page's provider list, the callback, logout
+  // and `/me` are part of every round trip and stay under the general `/api` limit.
+  app.use(['/api/auth/login', '/api/auth/dev-login'], limits.auth);
   app.use('/api', originCheck(auth.appOrigin));
   app.use('/api', loadUser(auth.sessions, auth.access));
 

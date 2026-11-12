@@ -1,7 +1,9 @@
 import { ApiErrorCodeSchema } from '@voxscribe/shared';
+import { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
 import { getLoginUrl, useMeQuery, useProvidersQuery } from '../api/auth';
+import { ApiRequestError } from '../api/client';
 import { DevLoginForm } from '../features/auth/DevLoginForm';
 import { safeReturnTo } from '../features/auth/return-to';
 import { getMessageForCode } from '../features/transcribe/errorMessages';
@@ -15,11 +17,33 @@ function describeLoginError(value: string | null): string | undefined {
   return getMessageForCode(code.success ? code.data : 'AUTH_FAILED');
 }
 
+/** After a rate limit, waiting helps and a reload doesn't; a reload is the way out of the rest. */
+function describeProvidersError(error: Error): string {
+  return error instanceof ApiRequestError && error.code === 'RATE_LIMITED'
+    ? getMessageForCode('RATE_LIMITED')
+    : 'Could not load the sign-in options. Please reload the page.';
+}
+
 export function LoginPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const returnTo = safeReturnTo(params.get('returnTo'));
-  const errorMessage = describeLoginError(params.get('error'));
+  // Shown once: the code leaves the address right away, so a reload (say, after confirming the
+  // email) or Back doesn't bring back a message about a sign-in that is over.
+  const [errorMessage] = useState(() => describeLoginError(params.get('error')));
   const me = useMeQuery();
+
+  useEffect(() => {
+    if (params.has('error')) {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('error');
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [params, setParams]);
   const providers = useProvidersQuery();
 
   // Already signed in (or just now, with the dev login): on to where they were going.
@@ -58,7 +82,7 @@ export function LoginPage() {
       )}
       {providers.isError && (
         <p role="alert" className="text-red-700">
-          Could not load the sign-in options. Please reload the page.
+          {describeProvidersError(providers.error)}
         </p>
       )}
       {providers.isSuccess && options.length === 0 && (
