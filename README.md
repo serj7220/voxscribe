@@ -345,7 +345,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M3** Video, async jobs, SSE progress
 - [x] **M3.1** Summarize a finished result
 - [x] **M4** SSO & budget protection
-- [ ] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
+- [x] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
 - [ ] **M5** First deploy + CD
 - [ ] **M6** Audit log & admin
 - [ ] **M7** UX & demo mode

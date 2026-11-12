@@ -127,14 +127,14 @@ Claude Code first writes **`docs/auth0-setup.md`** with these steps; the develop
 
 ## Definition of Done
 
-- [ ] "Sign in" → Auth0 Universal Login with Google + email/password on one page → back in VoxScribe
-- [ ] Signup with email/password works; unverified email can't get a session and sees a clear message
-- [ ] Logout ends both our session and the Auth0 session
-- [ ] One generic OIDC provider; swapping the IdP needs only env changes
-- [ ] Direct Google/GitHub/Microsoft code and env are gone
-- [ ] Allowlist, roles, quota (by verified email), ownership, rate limits work as in M4
+- [x] "Sign in" → Auth0 Universal Login with Google + email/password on one page → back in VoxScribe
+- [x] Signup with email/password works; unverified email can't get a session and sees a clear message
+- [x] Logout ends both our session and the Auth0 session
+- [x] One generic OIDC provider; swapping the IdP needs only env changes
+- [x] Direct Google/GitHub/Microsoft code and env are gone
+- [x] Allowlist, roles, quota (by verified email), ownership, rate limits work as in M4
 - [ ] Fakes in tests; CI green; no tokens/codes/secrets in logs
-- [ ] `docs/auth0-setup.md`, README and the new ADR in place
+- [x] `docs/auth0-setup.md`, README and the new ADR in place
 
 ## Out of scope for M4b
 
@@ -198,4 +198,12 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `docs/auth0-setup.md`. **M5:** check that the production app on its `https` domain doesn't show it.
 - M5: in production `AUTH_MODE=oidc` without `OIDC_*` only logs a warning ("nobody can sign in");
   consider making it a startup error.
+- Phase 5 real run (2026-11-12): all scenarios OK, incl. a second account outside the allowlist → "No access
+  yet" via both Google and email/password, then allowed after adding it to `ALLOWED_EMAILS` (restart), and
+  Google + email/password with one email → one quota.
+- **M6:** managing access means editing `ALLOWED_EMAILS` and restarting. Proposed: an admin page listing
+  users who signed in (incl. "No access yet" ones) with allow/deny, persisted in a JSON file on the Docker
+  volume (no DB); `.env` stays the seed list. Rejected: allowlist as an Auth0 role/claim (authorization would
+  move into the IdP, against ADR-0009). **M7:** open access with a small quota for any verified email (demo
+  mode) — a budget decision.
 - Later: link Google and email/password accounts with the same verified email (Auth0 Action + Management API).
