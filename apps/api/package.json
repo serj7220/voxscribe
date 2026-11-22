@@ -17,7 +17,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
-    "@voxscribe/shared": "workspace:*",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",
     "franc-min": "^6.2.0",
@@ -34,6 +33,7 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^24.19.1",
     "@types/supertest": "^7.2.1",
+    "@voxscribe/shared": "workspace:*",
     "eventsource-parser": "^4.1.2",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.1",

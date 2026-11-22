@@ -1,0 +1,26 @@
+# Build context = the repository root. Only what the images build from goes in: never secrets,
+# local state or build output from the host (the images build their own).
+
+# Dependencies and build output — installed and built inside the image
+**/node_modules
+**/dist
+**/coverage
+.nx
+
+# Secrets and local environment
+.env
+.env.*
+
+# VCS, CI, tooling, docs — not needed to build
+.git
+.github
+.husky
+.claude
+.playwright-mcp
+.vscode
+.idea
+docs
+deploy
+CLAUDE.md
+CONTEXT.md
+**/*.log

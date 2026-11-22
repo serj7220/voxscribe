@@ -1,0 +1,57 @@
+# VoxScribe web container: the SPA and the one origin for the browser. TLS, HTTP/3 and the
+# 100 MB body limit are Cloudflare's; the request arrives over the tunnel from `cloudflared`.
+{
+	# No admin API and no saved config: the Caddyfile in the image is the only config.
+	admin off
+	persist_config off
+	auto_https off
+
+	servers {
+		# Only `cloudflared` on the private Docker network connects to us, and it sets
+		# CF-Connecting-IP to the real client: trust it from private addresses only.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+# No access log on purpose: the API logs every /api request itself (with redaction of the
+# sign-in `code`/`state`), and static files carry nothing worth logging.
+:80 {
+	handle /api/* {
+		# The API refuses uploads over 95 MiB itself; this stops anything larger at the door.
+		request_body {
+			max_size 100MB
+		}
+		# One hop for the API (`TRUST_PROXY=1`): it sees the client IP as resolved above.
+		# `text/event-stream` responses (job progress) are flushed immediately by Caddy.
+		reverse_proxy {$API_UPSTREAM:voxscribe-api:3000} {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# Vite puts a content hash into every asset name: cache forever. No SPA fallback here: a tab
+	# opened before a deploy may ask for a chunk that is gone, and must get a 404 — not
+	# index.html as "JavaScript", cached for a year.
+	handle /assets/* {
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# index.html and the SPA routes that fall back to it: revalidated on each visit, so a deploy
+	# is picked up at once.
+	handle {
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	# A missing asset: plain 404, without the year-long cache header of a real one.
+	handle_errors 404 {
+		header -Cache-Control
+		respond "Not found" 404
+	}
+}
