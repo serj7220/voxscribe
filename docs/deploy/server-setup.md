@@ -28,8 +28,8 @@ Limits: api 1 CPU / 1 GiB, web 0.25 CPU / 64 MiB, cloudflared 128 MiB.
 
 - [x] User `deploy`: SSH key login only, in group `docker`. **Being in `docker` is root-equivalent
       on the host** (it can start a container that mounts `/`). That is the price of letting CI run
-      `docker compose`; the CI key is limited to one command (`deploy.sh`, Phase 4) by a forced
-      command in `authorized_keys`.
+      `docker compose`; the CI key is limited to one command (`deploy.sh`) by a forced command in
+      `authorized_keys` (step 4).
 - [x] `/opt/voxscribe`, owner `deploy:deploy`, mode `750`.
 - [x] Cloudflare Tunnel `voxscribe`: public hostname `voxscribe.bytlab.org` →
       `http://voxscribe-web:80`, no Cloudflare Access (the app has its own sign-in). Its token goes
@@ -48,23 +48,32 @@ Limits: api 1 CPU / 1 GiB, web 0.25 CPU / 64 MiB, cloudflared 128 MiB.
 | `compose.yml` | `deploy`, `640`     | copy of [`deploy/compose.yml`](../../deploy/compose.yml)                                                  |
 | `.env`        | `deploy`, **`600`** | secrets and settings — template: [`deploy/.env.production.example`](../../deploy/.env.production.example) |
 | `release.env` | `deploy`, `640`     | `VOXSCRIBE_TAG` / `PREVIOUS_TAG`, written by every deploy                                                 |
-| `deploy.sh`   | `deploy`, `750`     | the deploy script (Phase 4)                                                                               |
+| `deploy.sh`   | `deploy`, `750`     | copy of [`deploy/deploy.sh`](../../deploy/deploy.sh), run by every deploy                                 |
 
 ## One-time steps
 
 Run as `deploy` on the server (`sudo -iu deploy` from an admin account, or SSH as `deploy` with the
 owner's own key). The commands are bash.
 
-### 1. Copy the compose file
+### 1. Copy the compose file and the deploy script
 
 From the laptop, in the repository (PowerShell or bash):
 
 ```sh
-scp deploy/compose.yml deploy@<server>:/opt/voxscribe/compose.yml
+scp deploy/compose.yml deploy/deploy.sh deploy@<server>:/opt/voxscribe/
 ```
 
-Then on the server: `chmod 640 /opt/voxscribe/compose.yml`. Repeat this whenever
-`deploy/compose.yml` changes in the repo — a deploy does not copy it (see the runbook).
+Then on the server:
+
+```sh
+cd /opt/voxscribe
+chmod 640 compose.yml
+chmod 750 deploy.sh
+sed -i 's/\r$//' compose.yml deploy.sh     # in case a Windows editor added CRLF
+```
+
+Repeat this whenever `deploy/compose.yml` or `deploy/deploy.sh` changes in the repo — a deploy
+doesn't copy them (the CI key may only run the script).
 
 ### 2. Create the env file
 
@@ -83,15 +92,44 @@ command line (it would stay in the shell history) — only into this file.
 
 ```sh
 cd /opt/voxscribe
-echo "VOXSCRIBE_TAG=none" > release.env    # placeholder until the first deploy
-docker compose -p voxscribe -f compose.yml --env-file .env --env-file release.env config --quiet \
+VOXSCRIBE_TAG=check docker compose -p voxscribe -f compose.yml --env-file .env config --quiet \
   && echo "compose OK"
 ```
 
 `config --quiet` only renders the file; it prints nothing on success and never shows the secrets.
-The application checks its own variables when the API starts (it exits with a list of what is
-wrong) — that happens on the first deploy.
+(The tag is a throw-away value from the shell: `release.env` is created by the first deploy —
+don't create it by hand, the first deploy would take its tag for the previous one.) The application
+checks its own variables when the API starts — it exits with a list of what is wrong.
 
-### 4. First deploy
+### 4. The CI key: one command only
 
-Phase 5 of M5: follow "Deploy" in the [runbook](runbook.md), then its checks.
+The CI's SSH key (private half: GitHub secret `DEPLOY_SSH_KEY`) may run `deploy.sh` and nothing
+else. In `~deploy/.ssh/authorized_keys`, its line starts with the restrictions:
+
+```text
+restrict,command="/opt/voxscribe/deploy.sh" ssh-ed25519 AAAA… voxscribe-ci
+```
+
+`restrict` turns off port, agent and X11 forwarding and the terminal; `command=` runs the script
+whatever the client asks for — the requested command (the tag) arrives in `SSH_ORIGINAL_COMMAND`,
+which the script validates (40 hex characters) and never passes to a shell. The owner's own key
+stays a normal line for interactive work.
+
+Check from the laptop with the CI key (it must not give a shell):
+
+```sh
+ssh -i <ci key> deploy@<server> whoami
+# [deploy] ERROR: the tag must be a full commit SHA (40 hex characters)
+```
+
+`DEPLOY_KNOWN_HOSTS` is the server's host key line(s) for `DEPLOY_HOST`, e.g. from
+`ssh-keyscan -t ed25519 <server>` — compare its fingerprint (`ssh-keygen -lf <file>`) with the one
+on the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) before saving the secret.
+
+### 5. First deploy = the first merge to main
+
+When steps 1–4 are done, merging the M5 pull request runs the deploy workflow: it builds and
+pushes the images, runs `deploy.sh` and the smoke test. Watch the run in GitHub Actions; on the
+server, `vx ps` and `vx logs -f voxscribe-api` (see the [runbook](runbook.md)). If it fails, the
+run's log and `vx logs voxscribe-api` say why — the API lists invalid env variables on start.
+Then the checks of the runbook's "After every deploy".

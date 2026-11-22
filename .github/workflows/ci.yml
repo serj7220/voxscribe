@@ -1,13 +1,15 @@
 name: CI
 
+# On pull requests; `deploy.yml` calls the same checks before every production deploy, so a commit on
+# `main` is checked once, by the deploy run.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
-# A new push to the same branch/PR makes the previous run obsolete — cancel it.
+# A new push to the same PR makes the previous run obsolete — cancel it. A call from the deploy
+# gets its own group (run id): never cancelled from here.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -47,3 +49,31 @@ jobs:
 
       - name: Lint, typecheck, test, build
         run: pnpm exec nx run-many -t lint typecheck test build
+
+  # The production images must build on every PR. Nothing is pushed: the deploy builds and pushes
+  # them on `main`, and a PR never gets write access to the registry.
+  images:
+    name: Build image (${{ matrix.app }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: false
+          # Reads the layer cache the deploy writes on `main`; a PR doesn't write its own.
+          cache-from: type=gha,scope=${{ matrix.app }}

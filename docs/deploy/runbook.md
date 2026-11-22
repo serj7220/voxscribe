@@ -26,63 +26,62 @@ alias vx='docker compose -p voxscribe -f compose.yml --env-file .env --env-file 
 ## Deploy a tag
 
 A tag is the **full commit SHA** of `main`; both images (`voxscribe-api`, `voxscribe-web`) carry it,
-and `GET /api/health` reports it as `commit`.
+and `GET /api/health` reports it as `commit`. Every deploy goes through
+[`deploy.sh`](../../deploy/deploy.sh): pull both images → remember the running tag as
+`PREVIOUS_TAG` → `up -d` → wait until the API is healthy → remove VoxScribe images other than the
+current and the previous tag. It refuses a tag whose images aren't on the server, and leaves
+`release.env` as it was when the pull or `docker compose up` fails. An API that doesn't become
+healthy after the switch fails the script with its last log lines and the rollback command.
 
-**Normally CI deploys**: a merge to `main` builds and pushes the images, then runs `deploy.sh <tag>`
-over SSH (Phase 4). By hand — for the first deploy or when CI is down — the same steps:
+**Normally CI deploys.** A merge to `main` runs [`deploy.yml`](../../.github/workflows/deploy.yml):
+the CI checks, build and push of both images to GHCR, `deploy.sh <sha>` over SSH (the CI key can run
+nothing else — forced command, see server-setup), then a smoke test from GitHub: `/api/health`
+through Cloudflare must report the new `commit` within a minute. A red run is a failed deploy:
+read its log, then [roll back](#roll-back) if the site is broken.
 
-1. **Registry login (only if the images aren't on the server yet).** The images are private on
-   GHCR. CI passes its short-lived token; by hand, create a GitHub classic token with only
-   `read:packages`, expiring in 1 day, and log in into a throw-away config:
+**By hand** (CI down), as `deploy` on the server. The images are private on GHCR: create a GitHub
+classic token with only `read:packages`, expiring in 1 day, and give it to the script on stdin:
 
-   ```sh
-   export DOCKER_CONFIG=$(mktemp -d)
-   docker login ghcr.io -u serj7220 --password-stdin    # paste the token, Enter, Ctrl+D
-   ```
+```sh
+cd /opt/voxscribe
+read -rs token && printf '%s\n' "$token" | ./deploy.sh <full commit sha>; unset token
+```
 
-2. **Pull, switch, start:**
+(`read -rs` doesn't echo and keeps the token out of the shell history.) Delete the token on GitHub
+afterwards. Images already on the server (the current and the previous tag) need no token:
+`./deploy.sh <tag> --no-pull`.
 
-   ```sh
-   TAG=<full commit sha>
-   prev=$(sed -n 's/^VOXSCRIBE_TAG=//p' release.env)
-   printf 'VOXSCRIBE_TAG=%s\nPREVIOUS_TAG=%s\n' "$TAG" "$prev" > release.env
-   vx pull voxscribe-api voxscribe-web
-   vx up -d
-   ```
+**After every deploy:**
 
-   `up -d` recreates only what changed. The API container stops with its drain (up to ~70 s, see
-   below), then the new one starts.
+```sh
+vx ps                                                    # all three "Up … (healthy)"
+curl -s https://voxscribe.bytlab.org/api/health          # "commit" = the new tag
+vx logs --since 5m voxscribe-api | grep -E '"level":(40|50|60)'   # warnings/errors, if any
+```
 
-3. **Clean up the login:** `rm -rf "$DOCKER_CONFIG"; unset DOCKER_CONFIG` — then delete the token
-   on GitHub.
+Then [check the neighbours](#check-the-neighbours).
 
-4. **Check:**
-
-   ```sh
-   vx ps                                                    # all three "Up … (healthy)"
-   curl -s https://voxscribe.bytlab.org/api/health          # "commit" = the new tag
-   vx logs --since 5m voxscribe-api | grep -E '"level":(40|50|60)'   # warnings/errors, if any
-   ```
-
-   Then [check the neighbours](#check-the-neighbours).
-
-When `compose.yml` changed in the repo, copy it first (`scp`, see server-setup step 1) — a deploy
-does not touch it.
+When `compose.yml` or `deploy.sh` changed in the repo, copy them to the server first (`scp`, see
+server-setup step 1) — a deploy doesn't update them.
 
 ## Roll back
 
-The previous images are still on the server (unless cleaned up), so no registry login is needed:
+**From GitHub:** Actions → Deploy → Run workflow (branch `main`) → `tag` = the previous commit SHA.
+It skips the checks and the build and deploys the existing images, then runs the smoke test. The
+previous tag is in the last successful deploy run, in `release.env` on the server
+(`PREVIOUS_TAG`), or in `git log`.
+
+**On the server** (faster, no token — the previous images are kept):
 
 ```sh
-cur=$(sed -n 's/^VOXSCRIBE_TAG=//p' release.env)
-prev=$(sed -n 's/^PREVIOUS_TAG=//p' release.env)
-printf 'VOXSCRIBE_TAG=%s\nPREVIOUS_TAG=%s\n' "$prev" "$cur" > release.env
-vx up -d
+cd /opt/voxscribe
+./deploy.sh "$(sed -n 's/^PREVIOUS_TAG=//p' release.env)" --no-pull
 curl -s https://voxscribe.bytlab.org/api/health          # "commit" = the previous tag
 ```
 
-Running it twice swaps back. Any older tag: put it into `VOXSCRIBE_TAG` and deploy it as above
-(pull first if it was cleaned up). A rollback is also a deploy for the users (see below).
+Running it twice swaps back. An older tag than the previous one was cleaned up: deploy it with a pull
+(GitHub run, or by hand with a token). A rollback is a deploy for the users too (see below), and the
+next merge to `main` deploys forward again — revert the bad commit first.
 
 ## What users see during a deploy
 
@@ -179,8 +178,9 @@ their usual uptime (an uptime of a few minutes means they restarted). Then: the 
 
 ## Free disk space
 
-Each deploy pulls new app layers (~80 MB); ffmpeg and Node layers are shared between tags. Remove
-VoxScribe images other than the current and the previous tag:
+Each deploy pulls new app layers (~80 MB); ffmpeg and Node layers are shared between tags.
+`deploy.sh` already removes VoxScribe images other than the current and the previous tag; the same
+by hand:
 
 ```sh
 keep="$(sed -n 's/^\(VOXSCRIBE\|PREVIOUS\)_TAG=//p' release.env)"
