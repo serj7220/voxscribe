@@ -120,6 +120,16 @@ docs/deploy/runbook.md             # deploy, rollback, logs, restart, rotate sec
 
 **Check:** `docker compose -f deploy/compose.yml config` validates with a dummy env.
 
+**Agreed changes (2026-11-22):** job temp files in the API container's own `/tmp` (disk, not counted
+against `mem_limit`, discarded on every deploy) — neither a volume nor `tmpfs`; `stop_grace_period: 80s`
+(drain 60 s + close 10 s); one `.env`, but only the API gets it as `env_file` — `cloudflared` gets only
+`TUNNEL_TOKEN`, the web container nothing; the image tag lives in `release.env` (`VOXSCRIBE_TAG`,
+`PREVIOUS_TAG`), written by each deploy, so a rollback swaps the tag and `.env` is never edited by a
+script; image tag = full commit SHA; private GHCR images — CI hands its short-lived `GITHUB_TOKEN` to
+`deploy.sh` per deploy (Phase 4), no long-lived registry token on the server; `MAX_QUEUED_JOBS=3`;
+`no-new-privileges` on all three containers; cloudflared pinned to `2026.11.1`. Checked beyond `config`:
+the stack ran locally on the Phase 2 images (both healthy, `voxscribe_net`, api 100 MiB / web 25 MiB idle).
+
 ## Phase 4 — CI/CD (GitHub Actions)
 
 - Keep `ci.yml` for PRs. Add `deploy.yml` on `push` to `main` (+ `workflow_dispatch` with an optional `tag` for rollback):
@@ -218,5 +228,11 @@ _(Claude Code: add ideas here instead of implementing them.)_
   127.0.0.1). Skip successful `/api/health` in `autoLogging.ignore` if the noise bothers.
 - Phase 2: base images by tag (`node:24-trixie-slim`, `caddy:2-alpine`); pin by digest and let
   Dependabot/Renovate bump them **[template]**.
+- Phase 3: `read_only: true` root filesystem for the API (and web) — needs a writable temp dir
+  (volume) first; M8 hardening together with CSP/headers.
+- Phase 3: a deploy doesn't copy `compose.yml` (the CI key may only run `deploy.sh`); a changed
+  compose file is copied by hand. Could ship it inside the deploy (stdin) if it changes often.
+- Phase 3: a health check for `cloudflared` (its image is distroless — `cloudflared tunnel ready`
+  against `--metrics`) — only `restart: unless-stopped` now.
 - Phase 2: the build stages install the root devDependencies too (eslint, nx, …) — build-only,
   not in the runtime images; slower first build, nothing more.
