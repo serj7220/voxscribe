@@ -14,7 +14,7 @@ import { type Request, type RequestHandler, type Response, Router } from 'expres
 import multer from 'multer';
 
 import type { QuotaTracker } from '../budget/quota';
-import { type JobRunner, queueFullError } from '../jobs/job-runner';
+import type { JobRunner } from '../jobs/job-runner';
 import { jobNotFoundError, type JobStore, toSnapshot } from '../jobs/job-store';
 import type { JobSummarizer } from '../jobs/job-summarizer';
 import { isTerminalStatus, type Job } from '../jobs/types';
@@ -66,11 +66,10 @@ export function createJobsRouter({
 
   router.post('/jobs', createJobLimit ?? noLimit, async (req, res) => {
     const user = signedInUser(req);
-    // Before reading the body: a full server or a used-up quota answers without first receiving
-    // up to 100 MB. `submit` and the reservation in the job are still the checks that count.
-    if (runner.isFull()) {
-      throw queueFullError();
-    }
+    // Before reading the body: a restarting or full server, or a used-up quota, answers without
+    // first receiving up to 95 MB. `submit` and the reservation in the job are the checks that
+    // count.
+    runner.assertAccepting();
     quota.assertAvailable(user);
 
     const dir = await createTempDir(tempDir === undefined ? {} : { baseDir: tempDir });

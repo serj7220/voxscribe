@@ -17,6 +17,7 @@ export function installFakeApi(routes: FakeRoutes) {
       Response.json({
         status: 'ok',
         version: '0.0.0',
+        commit: null,
         uptimeSec: 1,
         timestamp: '2026-10-17T10:00:00.000Z',
       }),

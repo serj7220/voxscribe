@@ -33,6 +33,7 @@ describe('ApiStatus', () => {
     const health: HealthResponse = {
       status: 'ok',
       version: '1.2.3',
+      commit: null,
       uptimeSec: 10,
       timestamp: '2026-10-07T12:00:00.000Z',
     };
@@ -43,6 +44,21 @@ describe('ApiStatus', () => {
     expect(screen.getByRole('status').textContent).toBe('Checking API…');
     expect(await screen.findByText('API ok · v1.2.3')).toBeDefined();
     expect(fetchMock).toHaveBeenCalledWith('/api/health', expect.anything());
+  });
+
+  it('shows the short commit of a deployed API', async () => {
+    const health: HealthResponse = {
+      status: 'ok',
+      version: '1.2.3',
+      commit: '8f791ec5d0c4b2a1e3f6a7b8c9d0e1f2a3b4c5d6',
+      uptimeSec: 10,
+      timestamp: '2026-10-07T12:00:00.000Z',
+    };
+    mockFetch(200, health);
+
+    renderApiStatus();
+
+    expect(await screen.findByText('API ok · v1.2.3 · 8f791ec')).toBeDefined();
   });
 
   it('shows the error message when the API responds with an ApiError', async () => {

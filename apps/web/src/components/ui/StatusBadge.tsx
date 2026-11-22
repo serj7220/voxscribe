@@ -1,5 +1,7 @@
 export type StatusBadgeProps =
-  { state: 'loading' } | { state: 'ok'; version: string } | { state: 'error'; message: string };
+  | { state: 'loading' }
+  | { state: 'ok'; version: string; commit?: string | null }
+  | { state: 'error'; message: string };
 
 const dotColor = {
   loading: 'bg-slate-400 animate-pulse',
@@ -12,7 +14,10 @@ function label(props: StatusBadgeProps): string {
     case 'loading':
       return 'Checking API…';
     case 'ok':
-      return `API ok · v${props.version}`;
+      // 7 characters, like `git log --oneline`: enough to tell which deploy is live.
+      return props.commit
+        ? `API ok · v${props.version} · ${props.commit.slice(0, 7)}`
+        : `API ok · v${props.version}`;
     case 'error':
       return `API unavailable: ${props.message}`;
   }

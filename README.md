@@ -217,7 +217,7 @@ Usage is kept in memory: a restart forgets today's minutes (M6 rebuilds them fro
 | `GET /api/auth/callback/:provider` | The provider's redirect back; sets the session cookie (not for an unverified email) | `302` to `returnTo`   |
 | `POST /api/auth/logout`            | Clear the session; `redirectTo` = the IdP's logout page or `/login`                 | `200 { redirectTo }`  |
 | `POST /api/auth/dev-login`         | `{ email, name }` → a session without a provider (dev only)                         | `200 MeResponse`      |
-| `POST /api/jobs`                   | Upload a file (audio or video, ≤ 100 MB) and start a job                            | `202 { jobId }`       |
+| `POST /api/jobs`                   | Upload a file (audio or video, ≤ 95 MB) and start a job                             | `202 { jobId }`       |
 | `GET /api/jobs/:id`                | Current state of the job (`JobSnapshot`)                                            | `200`                 |
 | `GET /api/jobs/:id/events`         | Live events: `snapshot` first, then stages, then the result                         | `text/event-stream`   |
 | `DELETE /api/jobs/:id`             | Cancel the job (a finished job stays as it is)                                      | `204`                 |
@@ -283,7 +283,9 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | ---------------------------- | ----------------------- | ------------------------------------------------------------------------- |
 | `PORT`                       | `3000`                  | API port                                                                  |
 | `LOG_LEVEL`                  | `info`                  | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`  |
-| `NODE_ENV`                   | `development`           | `production` switches logs from pretty output to JSON                     |
+| `NODE_ENV`                   | `development`           | `production`: JSON logs, and refuses dev login, `fake` providers, no OIDC |
+| `GIT_SHA`                    | —                       | Commit the image was built from, shown by `GET /api/health`               |
+| `SHUTDOWN_GRACE_MS`          | `60000`                 | On SIGTERM, running jobs may finish this long; then `SERVER_RESTARTING`   |
 | `APP_ORIGIN`                 | `http://localhost:5173` | The browser's origin: CSRF check and callback URLs (https in production)  |
 | `SESSION_SECRET`             | —                       | Required, ≥ 32 characters; encrypts the session cookie                    |
 | `SESSION_TTL_HOURS`          | `168`                   | Session lifetime                                                          |
@@ -296,7 +298,7 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `OIDC_PROVIDER_LABEL`        | `Auth0`                 | Sign-in button text                                                       |
 | `DAILY_MINUTES_PER_USER`     | `30`                    | Minutes of audio per user per UTC day (0 = admins only)                   |
 | `GLOBAL_DAILY_MINUTES`       | `180`                   | Minutes of audio per UTC day for everyone together, admins included       |
-| `TRUST_PROXY`                | `false`                 | Express `trust proxy` behind a reverse proxy (client IPs for rate limits) |
+| `TRUST_PROXY`                | `false`                 | Express `trust proxy` (`1` behind Caddy); logged as `clientIp`            |
 | `MAX_MEDIA_DURATION_SEC`     | `3600`                  | Longest recording (1–3600 s); the browser reads it from `GET /api/config` |
 | `TRANSCRIPTION_PROVIDER`     | `openai`\*\*            | `openai` or `fake`                                                        |
 | `OPENAI_API_KEY`             | —                       | Required when `TRANSCRIPTION_PROVIDER=openai`                             |

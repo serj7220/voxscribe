@@ -24,6 +24,11 @@ export const API_ERROR_CODES = [
   'JOB_NOT_FOUND',
   /** Too many jobs are waiting; the client should retry later (HTTP 503). */
   'JOB_QUEUE_FULL',
+  /**
+   * The server is restarting (a deploy): new jobs are refused with HTTP 503, and a job still
+   * running when the shutdown grace period ends fails with this code. Retry in a minute.
+   */
+  'SERVER_RESTARTING',
   /** The job was cancelled by the user. Not an HTTP response: the `error` of a cancelled job. */
   'JOB_CANCELLED',
   /**

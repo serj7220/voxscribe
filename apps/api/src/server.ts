@@ -11,7 +11,8 @@ import { createMediaTools } from './media/ffmpeg';
 import { createLlmProvider } from './providers/llm';
 import { createTranscriptionProvider } from './providers/transcription';
 
-const SHUTDOWN_TIMEOUT_MS = 10_000;
+/** After the drain: time for the remaining requests (an upload, a summary) before a forced exit. */
+const CLOSE_TIMEOUT_MS = 10_000;
 
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === 'development' });
@@ -60,6 +61,7 @@ if (authProviders.length === 0 && env.AUTH_MODE === 'oidc') {
 const app = createApp({
   logger,
   version: packageJson.version,
+  commit: env.GIT_SHA,
   auth: {
     appOrigin: env.APP_ORIGIN,
     sessions: createSessions({
@@ -105,28 +107,39 @@ const server = app.listen(env.PORT, (error) => {
   );
 });
 
+/**
+ * Graceful shutdown: Docker sends SIGTERM on a redeploy (Ctrl+C in `pnpm dev` sends SIGINT; a
+ * second Ctrl+C kills the process at once).
+ *
+ * What a user sees during a deploy: a job that is running keeps streaming its progress and
+ * finishes normally if it fits into `SHUTDOWN_GRACE_MS`; one that doesn't — or that was still
+ * waiting in the queue — fails with "The server is restarting…" (`SERVER_RESTARTING`). A new job
+ * is refused with the same message. Once the new container is up, the user simply tries again.
+ */
 function shutdown(signal: NodeJS.Signals): void {
-  logger.info({ signal }, 'Shutting down');
+  const graceMs = env.SHUTDOWN_GRACE_MS;
+  logger.info({ signal, graceMs, jobs: jobs.runner.stats() }, 'Shutting down');
 
-  // Stop accepting new connections and let in-flight requests finish. Jobs are in memory and
-  // would be lost anyway: cancel them, so their temp files are removed and their event streams
-  // end (an open SSE stream would otherwise keep `close` waiting until the forced exit).
-  server.close((error) => {
-    if (error) {
-      logger.error({ err: error }, 'Error during shutdown');
-      process.exit(1);
-    }
-    process.exit(0);
-  });
-  void jobs.runner.cancelAll().then(() => {
-    jobs.store.dispose();
-  });
-
-  // Don't hang forever on slow requests; unref() so the timer itself doesn't keep the process alive.
+  // Don't hang forever; unref() so the timer itself doesn't keep the process alive.
   setTimeout(() => {
     logger.warn('Forced shutdown after timeout');
     process.exit(1);
-  }, SHUTDOWN_TIMEOUT_MS).unref();
+  }, graceMs + CLOSE_TIMEOUT_MS).unref();
+
+  // The server keeps listening during the drain: a new job gets a clear 503 from us instead of a
+  // proxy error, and the running jobs' event streams stay open until their last event.
+  void jobs.runner.drain(graceMs).then(() => {
+    jobs.store.dispose();
+    logger.info('Jobs stopped, closing the server');
+    // Stops accepting connections, closes idle keep-alive ones and waits for in-flight requests.
+    server.close((error) => {
+      if (error) {
+        logger.error({ err: error }, 'Error during shutdown');
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  });
 }
 
 process.once('SIGINT', shutdown);

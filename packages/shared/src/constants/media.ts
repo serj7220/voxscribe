@@ -11,10 +11,12 @@ const MB = 1024 * 1024;
 export const MAX_TRANSCRIPTION_BYTES = 25 * MB;
 
 /**
- * Largest upload the API accepts. Matches the request body limit of the Cloudflare proxy in
- * front of the server (M5): a bigger body would be cut off there before it reaches us.
+ * Largest upload the API accepts. Below the 100 MB request body limit of Cloudflare in front of
+ * the server (the tunnel included), which counts the whole multipart body, not just the file:
+ * 95 MiB (≈ 99.6 million bytes) leaves room for the form fields and boundaries, whether
+ * Cloudflare's "MB" is decimal or binary. A bigger body would be cut off before it reaches us.
  */
-export const MAX_SERVER_UPLOAD_BYTES = 100 * MB;
+export const MAX_SERVER_UPLOAD_BYTES = 95 * MB;
 
 /**
  * Largest file the browser tries to process with ffmpeg.wasm. The whole file is held in the

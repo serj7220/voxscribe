@@ -72,6 +72,16 @@ export const EnvSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
+    // Git commit the image was built from (Docker build arg), shown by `GET /api/health`.
+    GIT_SHA: optionalString.pipe(
+      z
+        .string()
+        .regex(/^[0-9a-f]{7,40}$/, 'Must be a git commit hash (7–40 lowercase hex characters).')
+        .optional(),
+    ),
+    // On SIGTERM (a redeploy), how long running jobs may finish before they are stopped. Docker's
+    // `stop_grace_period` must be longer, or the container is killed before the drain ends.
+    SHUTDOWN_GRACE_MS: z.coerce.number().int().nonnegative().default(60_000),
     // Real providers by default, so a misconfigured production server fails at startup instead
     // of silently answering with fake output. `.env.example` sets `fake` for local runs.
     TRANSCRIPTION_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
@@ -172,6 +182,31 @@ export const EnvSchema = z
             path: ['APP_ORIGIN'],
             message: 'Must be an https:// origin in production (the session cookie is Secure).',
           });
+        }
+        // Without a provider nobody can sign in: a server that starts but is useless.
+        if (OIDC === undefined) {
+          productionSafe = false;
+          for (const name of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET']) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: 'Required in production: the sign-in provider.',
+            });
+          }
+        }
+        // Fake output looks like a working service: refuse it instead of answering with it.
+        for (const [name, value] of [
+          ['TRANSCRIPTION_PROVIDER', TRANSCRIPTION_PROVIDER],
+          ['LLM_PROVIDER', LLM_PROVIDER],
+        ] as const) {
+          if (value === 'fake') {
+            productionSafe = false;
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: 'The fake provider is refused in production.',
+            });
+          }
         }
       }
 

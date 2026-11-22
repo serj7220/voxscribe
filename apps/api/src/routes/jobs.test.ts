@@ -210,6 +210,16 @@ describe('POST /api/jobs', () => {
     // Only the running job's dir: the rejected upload left nothing behind.
     expect(await tempDirs()).toHaveLength(1);
   });
+
+  it('answers 503 SERVER_RESTARTING once the shutdown drain has started', async () => {
+    const app = createTestApp();
+    await jobs.runner.drain(0);
+
+    const response = await post(app, '/api/jobs').attach('file', AUDIO, MP3).expect(503);
+
+    expect(ApiErrorSchema.parse(response.body).error.code).toBe('SERVER_RESTARTING');
+    expect(await tempDirs()).toEqual([]);
+  });
 });
 
 describe('GET /api/jobs/:id', () => {

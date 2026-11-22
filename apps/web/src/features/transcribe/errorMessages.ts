@@ -63,6 +63,9 @@ const messages: Record<ApiRequestErrorCode, string> = {
   EXTRACTION_FAILED: 'Could not read the audio from this file. It may be damaged.',
   JOB_NOT_FOUND: 'This job no longer exists. Please upload the file again.',
   JOB_QUEUE_FULL: 'The server is busy right now. Please try again in a few minutes.',
+  // A deploy: a new job is refused, or a running one was cut off by it.
+  SERVER_RESTARTING:
+    'VoxScribe is restarting for an update. Please upload the file again in a minute.',
   JOB_CANCELLED: 'The job was cancelled.',
   MEDIA_REJECTED:
     'The transcription service could not process this recording. Try another file or format.',

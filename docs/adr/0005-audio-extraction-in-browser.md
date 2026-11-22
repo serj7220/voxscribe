@@ -25,7 +25,7 @@ megabytes, of which the speech track is a tiny part. Forces:
    (`planUpload`), and the "small audio goes as is" rule (`canTranscribeAsIs`) lives in
    `@voxscribe/shared`, so the browser and the server decide the same way.
 2. **Server fallback.** If the browser can't extract (no WebAssembly, an unsupported codec, out of
-   memory) and the file is ≤ 100 MB, the original goes up and the server runs the same conversion
+   memory) and the file is ≤ 95 MB, the original goes up and the server runs the same conversion
    with its own ffmpeg. Files the browser can't handle and the server can't take get a clear "too
    large" message before anything is uploaded.
 3. **48 kbps mono → no audio chunking.** 60 min × 48 kbps ≈ 21.6 MB < 25 MB, so every recording within
@@ -53,7 +53,8 @@ megabytes, of which the speech track is a tiny part. Forces:
    the browser can't tell, nothing changes, and the server check is the one we rely on.
 
 Limits: `MAX_CLIENT_VIDEO_BYTES` = 500 MB (largest file we try in the browser, to be tuned on real
-runs), `MAX_SERVER_UPLOAD_BYTES` = 100 MB, `MAX_TRANSCRIPTION_BYTES` = 25 MB.
+runs), `MAX_SERVER_UPLOAD_BYTES` = 95 MB (M5: under Cloudflare's 100 MB body limit with room for
+the multipart overhead; it was 100 MB before), `MAX_TRANSCRIPTION_BYTES` = 25 MB.
 
 ## Alternatives considered
 

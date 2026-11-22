@@ -19,7 +19,8 @@ export interface JobRunnerOptions {
 export interface JobRunner {
   /**
    * Creates a job and starts it, or queues it when every slot is busy. Returns the job id.
-   * Throws `JOB_QUEUE_FULL` (503) without creating anything; the caller still owns the temp dir.
+   * Throws `SERVER_RESTARTING` or `JOB_QUEUE_FULL` (503, see `assertAccepting`) without
+   * creating anything; the caller still owns the temp dir.
    */
   submit(input: JobInput): string;
   /**
@@ -28,9 +29,20 @@ export interface JobRunner {
    * already finished stays as it is (`true`, idempotent).
    */
   cancel(id: string): Promise<boolean>;
-  /** True when `submit` would throw `JOB_QUEUE_FULL` — lets the route refuse before the upload. */
-  isFull(): boolean;
-  /** Cancels every waiting and running job (graceful shutdown); resolves when all have stopped. */
+  /**
+   * Throws what `submit` would throw right now — lets the route refuse before the upload:
+   * `SERVER_RESTARTING` once `drain` has started, `JOB_QUEUE_FULL` when every slot and the
+   * queue are taken.
+   */
+  assertAccepting(): void;
+  /**
+   * Graceful shutdown (SIGTERM on a redeploy). Refuses new jobs from now on, fails the waiting
+   * ones at once (they would hardly get a slot in time), lets the running ones finish for up to
+   * `graceMs`, then stops the rest. A job stopped by the drain *fails* with `SERVER_RESTARTING`:
+   * the user didn't cancel it. Resolves when every job has stopped and cleaned up.
+   */
+  drain(graceMs: number): Promise<void>;
+  /** Cancels every waiting and running job (test cleanup); resolves when all have stopped. */
   cancelAll(): Promise<void>;
   /** Current load, for tests and diagnostics. */
   stats(): { running: number; queued: number };
@@ -41,10 +53,15 @@ type Outcome =
   | { status: 'failed'; error: unknown }
   | { status: 'cancelled' };
 
+/** Why a job was stopped before it finished on its own. */
+type StopReason = 'cancelled' | 'restarting';
+
 /** A job that hasn't finished yet — waiting in the queue or running. */
 interface ActiveJob {
   input: JobInput;
   controller: AbortController;
+  /** Set before the abort; the first reason wins (a user's cancel during the drain stays one). */
+  stopReason?: StopReason;
   submittedAt: number;
   startedAt?: number;
   /** Settles when the job has reached its final state. */
@@ -67,6 +84,7 @@ export function createJobRunner({
   const active = new Map<string, ActiveJob>();
   const queue: string[] = [];
   let running = 0;
+  let draining = false;
 
   const startNext = () => {
     while (running < maxConcurrentJobs && queue.length > 0) {
@@ -106,19 +124,19 @@ export function createJobRunner({
       });
       outcome = { status: 'completed', output };
     } catch (error) {
-      // After a cancel, whatever failed is a consequence of the abort, not a real failure.
-      outcome = signal.aborted ? { status: 'cancelled' } : { status: 'failed', error };
+      // After a stop, whatever failed is a consequence of the abort, not a real failure.
+      outcome = signal.aborted ? stoppedOutcome(job) : { status: 'failed', error };
     } finally {
       await cleanUp(id, job.input);
     }
     finish(id, job, outcome);
   };
 
-  const cancelQueued = async (id: string, job: ActiveJob) => {
+  const stopQueued = async (id: string, job: ActiveJob) => {
     try {
       await cleanUp(id, job.input);
     } finally {
-      finish(id, job, { status: 'cancelled' });
+      finish(id, job, stoppedOutcome(job));
     }
   };
 
@@ -191,31 +209,70 @@ export function createJobRunner({
     }
   };
 
-  const isFull = () => running >= maxConcurrentJobs && queue.length >= maxQueuedJobs;
+  const assertAccepting = () => {
+    if (draining) {
+      throw serverRestartingError();
+    }
+    if (running >= maxConcurrentJobs && queue.length >= maxQueuedJobs) {
+      throw queueFullError();
+    }
+  };
+
+  /** Stops a waiting or running job; resolves once it has finished. */
+  const stop = async (id: string, job: ActiveJob, reason: StopReason) => {
+    job.stopReason ??= reason;
+    const queuedAt = queue.indexOf(id);
+    if (queuedAt === -1) {
+      // Running: the pipeline sees the abort, `run` cleans up and records the outcome.
+      job.controller.abort();
+    } else {
+      queue.splice(queuedAt, 1);
+      void stopQueued(id, job);
+    }
+    await job.finished;
+  };
 
   const cancel = async (id: string) => {
     const job = active.get(id);
     if (!job) {
       return store.get(id) !== undefined;
     }
-
-    const queuedAt = queue.indexOf(id);
-    if (queuedAt === -1) {
-      // Running: the pipeline sees the abort, `run` cleans up and records `cancelled`.
-      job.controller.abort();
-    } else {
-      queue.splice(queuedAt, 1);
-      void cancelQueued(id, job);
-    }
-    await job.finished;
+    await stop(id, job, 'cancelled');
     return true;
+  };
+
+  const stopEach = async (ids: readonly string[], reason: StopReason) => {
+    const jobs = ids.flatMap((id) => {
+      const job = active.get(id);
+      return job ? [{ id, job }] : [];
+    });
+    await Promise.all(jobs.map(({ id, job }) => stop(id, job, reason)));
+  };
+
+  /** Waiting jobs first, so none of them takes a slot freed by a stopped running one. */
+  const stopAll = (reason: StopReason) => stopEach([...queue, ...active.keys()], reason);
+
+  const drain = async (graceMs: number) => {
+    draining = true;
+    // Nothing new starts: `submit` refuses, and the waiting jobs leave the queue right here.
+    const waiting = stopEach([...queue], 'restarting');
+    const runningJobs = [...active.values()].map(({ finished }) => finished);
+
+    let timer: NodeJS.Timeout | undefined;
+    const graceOver = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, graceMs);
+    });
+    try {
+      await Promise.race([Promise.all(runningJobs), graceOver]);
+    } finally {
+      clearTimeout(timer);
+    }
+    await Promise.all([waiting, stopAll('restarting')]);
   };
 
   return {
     submit(input) {
-      if (isFull()) {
-        throw queueFullError();
-      }
+      assertAccepting();
 
       const { id } = store.create({
         ...(input.ownerId !== undefined && { ownerId: input.ownerId }),
@@ -240,13 +297,11 @@ export function createJobRunner({
 
     cancel,
 
-    isFull,
+    assertAccepting,
 
-    async cancelAll() {
-      // Waiting jobs first, so none of them takes a slot freed by a cancelled running job.
-      const ids = [...queue, ...active.keys()];
-      await Promise.all(ids.map(cancel));
-    },
+    drain,
+
+    cancelAll: () => stopAll('cancelled'),
 
     stats() {
       return { running, queued: queue.length };
@@ -260,6 +315,20 @@ export function queueFullError(): HttpError {
     'JOB_QUEUE_FULL',
     'The server is busy processing other files. Please try again in a few minutes.',
   );
+}
+
+export function serverRestartingError(): HttpError {
+  return new HttpError(
+    503,
+    'SERVER_RESTARTING',
+    'The server is restarting for an update. Please try again in a minute.',
+  );
+}
+
+function stoppedOutcome({ stopReason }: ActiveJob): Outcome {
+  return stopReason === 'restarting'
+    ? { status: 'failed', error: serverRestartingError() }
+    : { status: 'cancelled' };
 }
 
 function statsFields({ response, stats }: JobOutput) {
