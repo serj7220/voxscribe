@@ -85,6 +85,13 @@ exactly as in dev.
 
 **Check:** both images build in CI (Phase 4) and, if Docker Desktop is available, locally.
 
+**Agreed changes (2026-11-22):** runtime base `node:24-trixie-slim` (Debian 13, ffmpeg 7.1) instead of
+bookworm; **no `compose.local.yml`** — the production env checks of Phase 1 refuse fake providers, the dev
+login and an http origin, and `NODE_ENV=development` needs `pino-pretty` (a devDependency, not in the image).
+A local smoke test of the images goes into the Phase 3 runbook instead. `@voxscribe/shared` moved to the
+API's devDependencies: tsdown bundles it, so the pruned install doesn't need it. `request_body` limit on all
+of `/api/*` (other API bodies are small and Express caps them anyway).
+
 ## Phase 3 — Deployment config and runbooks
 
 ```
@@ -199,3 +206,17 @@ _(Claude Code: add ideas here instead of implementing them.)_
   bounds it. Refuse it with `SERVER_RESTARTING` too, if it ever matters.
 - Phase 1: the web doesn't retry after `SERVER_RESTARTING`, and the health badge stays "ok"
   during the drain. Possible M7 UX: "Updating…" banner, retry button that re-uploads the file.
+- Phase 2: API image ≈ 1 GB unpacked / ≈ 260 MB compressed; Debian's `ffmpeg` with its libraries is
+  458 MB of it (X11, SDL, mesa…), Node 157 MB, `node_modules` 77 MB (OpenAI SDK 31 MB, Anthropic SDK
+  20 MB). The ffmpeg layer depends only on the base image, so a normal deploy pulls just the app layers.
+  A static ffmpeg (e.g. `mwader/static-ffmpeg`) is 124–330 MB compressed itself and a third-party
+  binary — not worth it. If size matters: an ffmpeg built with only our demuxers/codecs (mp3, aac,
+  opus, vorbis, flac, pcm; mov/matroska/ogg/wav) in a build stage.
+- Phase 2: ffmpeg.wasm (32 MB) is gzipped by Caddy on every download (→ 10.8 MB, ~1 s CPU).
+  Precompress at build time (`.gz`/`.br` + `file_server { precompressed }`) if downloads add up.
+- Phase 2: the Docker `HEALTHCHECK` (every 30 s) adds a pino-http line per check (`clientIp`
+  127.0.0.1). Skip successful `/api/health` in `autoLogging.ignore` if the noise bothers.
+- Phase 2: base images by tag (`node:24-trixie-slim`, `caddy:2-alpine`); pin by digest and let
+  Dependabot/Renovate bump them **[template]**.
+- Phase 2: the build stages install the root devDependencies too (eslint, nx, …) — build-only,
+  not in the runtime images; slower first build, nothing more.
