@@ -6,6 +6,16 @@ const SESSION_SECRET = 's'.repeat(32);
 const KEYS = { OPENAI_API_KEY: 'sk-test', ANTHROPIC_API_KEY: 'sk-ant-test', SESSION_SECRET };
 const FAKES = { TRANSCRIPTION_PROVIDER: 'fake', LLM_PROVIDER: 'fake', SESSION_SECRET };
 
+/** A complete production environment; tests override one variable at a time. */
+const PRODUCTION = {
+  ...KEYS,
+  NODE_ENV: 'production',
+  APP_ORIGIN: 'https://voxscribe.example.com',
+  OIDC_ISSUER: 'https://tenant.eu.auth0.com/',
+  OIDC_CLIENT_ID: 'client-id',
+  OIDC_CLIENT_SECRET: 'client-secret',
+};
+
 function mockExit() {
   const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
     throw new Error('process.exit called');
@@ -24,6 +34,7 @@ describe('loadEnv', () => {
       NODE_ENV: 'development',
       PORT: 3000,
       LOG_LEVEL: 'info',
+      SHUTDOWN_GRACE_MS: 60_000,
       TRANSCRIPTION_PROVIDER: 'openai',
       OPENAI_API_KEY: 'sk-test',
       OPENAI_TRANSCRIBE_MODEL: 'gpt-4o-transcribe',
@@ -308,14 +319,52 @@ describe('loadEnv', () => {
     expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/https:\/\/[\s\S]*APP_ORIGIN/));
   });
 
-  it('starts in production with OIDC and an https origin', () => {
-    const env = loadEnv({
-      ...FAKES,
-      NODE_ENV: 'production',
-      APP_ORIGIN: 'https://voxscribe.example.com',
-    });
+  it('requires the OIDC provider in production', () => {
+    const { stderr } = mockExit();
 
-    expect(env).toMatchObject({ NODE_ENV: 'production', AUTH_MODE: 'oidc' });
+    expect(() => loadEnv({ ...PRODUCTION, OIDC_ISSUER: '' })).toThrow('process.exit called');
+    const message = String(stderr.mock.calls[0]?.[0]);
+    for (const name of ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET']) {
+      expect(message).toContain(name);
+    }
+  });
+
+  it.each(['TRANSCRIPTION_PROVIDER', 'LLM_PROVIDER'])('refuses %s=fake in production', (name) => {
+    const { stderr } = mockExit();
+
+    expect(() => loadEnv({ ...PRODUCTION, [name]: 'fake' })).toThrow('process.exit called');
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(String.raw`fake provider is refused[\s\S]*${name}`)),
+    );
+  });
+
+  it('starts in production with real providers, OIDC and an https origin', () => {
+    const env = loadEnv(PRODUCTION);
+
+    expect(env).toMatchObject({
+      NODE_ENV: 'production',
+      AUTH_MODE: 'oidc',
+      TRANSCRIPTION_PROVIDER: 'openai',
+      LLM_PROVIDER: 'anthropic',
+      OIDC: { issuer: 'https://tenant.eu.auth0.com/' },
+    });
+  });
+
+  it('reads GIT_SHA and SHUTDOWN_GRACE_MS', () => {
+    const env = loadEnv({ ...FAKES, GIT_SHA: '8f791ec', SHUTDOWN_GRACE_MS: '0' });
+
+    expect(env).toMatchObject({ GIT_SHA: '8f791ec', SHUTDOWN_GRACE_MS: 0 });
+  });
+
+  it.each([
+    ['not hex', 'main'],
+    ['too short', 'abc12'],
+    ['upper case', '8F791EC'],
+  ])('exits when GIT_SHA is %s', (_case, GIT_SHA) => {
+    const { stderr } = mockExit();
+
+    expect(() => loadEnv({ ...FAKES, GIT_SHA })).toThrow('process.exit called');
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('GIT_SHA'));
   });
 
   it('exits with a readable message on invalid input', () => {

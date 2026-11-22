@@ -3,9 +3,11 @@ import { Router } from 'express';
 
 export interface HealthRouterOptions {
   version: string;
+  /** Git commit of the running image (`GIT_SHA`); unset outside an image. */
+  commit?: string | undefined;
 }
 
-export function createHealthRouter({ version }: HealthRouterOptions): Router {
+export function createHealthRouter({ version, commit }: HealthRouterOptions): Router {
   const router = Router();
 
   router.get('/health', (_req, res) => {
@@ -14,6 +16,7 @@ export function createHealthRouter({ version }: HealthRouterOptions): Router {
     const body = HealthResponseSchema.parse({
       status: 'ok',
       version,
+      commit: commit ?? null,
       uptimeSec: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });

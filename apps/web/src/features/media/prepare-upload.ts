@@ -8,7 +8,7 @@ export class FileTooLargeError extends Error {
   override readonly name = 'FileTooLargeError';
 
   constructor(
-    /** The limit that applied — 500 MB with browser extraction, the server's 100 MB without. */
+    /** The limit that applied — 500 MB with browser extraction, the server's 95 MB without. */
     readonly maxBytes: number,
     options?: ErrorOptions,
   ) {

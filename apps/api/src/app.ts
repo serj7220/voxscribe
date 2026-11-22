@@ -1,5 +1,5 @@
 import { MAX_MEDIA_DURATION_SEC, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
-import express, { type Express } from 'express';
+import express, { type Express, type Request, type Response } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
@@ -37,6 +37,8 @@ export interface AuthOptions {
 export interface AppOptions {
   logger: Logger;
   version: string;
+  /** Git commit of the running image (`GIT_SHA`), shown by `GET /api/health`. */
+  commit?: string | undefined;
   auth: AuthOptions;
   /**
    * Job store and runner (`createJobs`) — they hold the providers and the media tools. Created by
@@ -72,6 +74,7 @@ export interface AppOptions {
 export function createApp({
   logger,
   version,
+  commit,
   auth,
   jobs,
   quota,
@@ -89,9 +92,12 @@ export function createApp({
 
   app.use(requestId);
   app.use(
-    pinoHttp({
+    pinoHttp<Request, Response>({
       logger,
       genReqId: (req) => getRequestId(req) ?? 'unknown',
+      // The client's address as Express resolved it through `trust proxy` — what the rate limits
+      // count. After a deploy it shows whether the proxy chain is trusted right (ADR-0008).
+      customProps: (req) => ({ clientIp: req.ip }),
       serializers: { req: serializeRequest, res: serializeResponse },
     }),
   );
@@ -105,7 +111,7 @@ export function createApp({
   app.use('/api', originCheck(auth.appOrigin));
   app.use('/api', loadUser(auth.sessions, auth.access));
 
-  app.use('/api', createHealthRouter({ version }));
+  app.use('/api', createHealthRouter({ version, commit }));
   app.use('/api', createConfigRouter({ maxMediaDurationSec }));
   app.use(
     '/api',

@@ -453,3 +453,95 @@ describe('createJobRunner — queue and concurrency', () => {
     await expect(runner.cancel('00000000-0000-4000-8000-000000000000')).resolves.toBe(false);
   });
 });
+
+describe('createJobRunner — drain (graceful shutdown)', () => {
+  const restarting = {
+    code: 'SERVER_RESTARTING',
+    message: 'The server is restarting for an update. Please try again in a minute.',
+    requestId: 'req-1',
+  };
+
+  it('refuses new jobs once the drain has started', async () => {
+    const { pipeline } = createManualPipeline();
+    const runner = createRunner({ pipeline });
+    await runner.drain(0);
+    const input = await createInput();
+
+    expect(() => {
+      runner.assertAccepting();
+    }).toThrow(expect.objectContaining({ status: 503, code: 'SERVER_RESTARTING' }));
+    expect(() => runner.submit(input)).toThrow(
+      expect.objectContaining({ status: 503, code: 'SERVER_RESTARTING' }),
+    );
+    expect(await exists(input.tempDir)).toBe(true);
+  });
+
+  it('lets a running job finish within the grace period', async () => {
+    const { pipeline, finishRun } = createManualPipeline();
+    const runner = createRunner({ pipeline });
+    const id = runner.submit(await createInput());
+    await tick();
+
+    const drained = runner.drain(60_000);
+    finishRun(0);
+    await drained;
+
+    expect(store.get(id)?.status).toBe('completed');
+  });
+
+  it('fails a job still running when the grace period ends, and removes its temp dir', async () => {
+    const { pipeline, runs } = createManualPipeline();
+    const runner = createRunner({ pipeline });
+    const input = await createInput();
+    const id = runner.submit(input);
+    const events = collectEvents(id);
+    await tick();
+    runs[0]?.context.onStage('transcribing');
+
+    await runner.drain(10);
+
+    expect((await events).at(-1)).toEqual({ type: 'failed', error: restarting });
+    expect(store.get(id)).toMatchObject({ status: 'failed', stage: 'transcribing' });
+    expect(await exists(input.tempDir)).toBe(false);
+    expect(runner.stats()).toEqual({ running: 0, queued: 0 });
+    // An expected outcome, not a server error: no stack in the log.
+    const line = logLines.find(({ msg }) => msg === 'Job failed');
+    expect(line).toMatchObject({ level: 30, job: { errorCode: 'SERVER_RESTARTING' } });
+    expect(line).not.toHaveProperty('err');
+  });
+
+  it('fails the waiting jobs at once, without running them', async () => {
+    const { pipeline, runs, finishRun } = createManualPipeline();
+    const runner = createRunner({ pipeline, maxConcurrentJobs: 1 });
+    const running = runner.submit(await createInput());
+    const waitingInput = await createInput();
+    const waiting = runner.submit(waitingInput);
+    await tick();
+    runs[0]?.context.onStage('transcribing');
+
+    const drained = runner.drain(60_000);
+    await vi.waitFor(() => {
+      expect(store.get(waiting)).toMatchObject({ status: 'failed', stage: 'queued' });
+    });
+    expect(await exists(waitingInput.tempDir)).toBe(false);
+    expect(store.get(running)?.status).toBe('running');
+
+    finishRun(0);
+    await drained;
+    expect(store.get(running)?.status).toBe('completed');
+    expect(pipeline).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a cancel by the user during the drain a cancel', async () => {
+    const { pipeline } = createManualPipeline();
+    const runner = createRunner({ pipeline });
+    const id = runner.submit(await createInput());
+    await tick();
+
+    const drained = runner.drain(60_000);
+    await runner.cancel(id);
+    await drained;
+
+    expect(store.get(id)?.status).toBe('cancelled');
+  });
+});

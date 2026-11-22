@@ -172,9 +172,9 @@ describe('HomePage — form checks', () => {
 
     chooseFile(big);
 
-    // jsdom has no Worker: no browser extraction, so the server's 100 MB applies.
+    // jsdom has no Worker: no browser extraction, so the server's 95 MB applies.
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'The file is too large. The limit is 100 MB.',
+      'The file is too large. The limit is 95 MB.',
     );
     expect(submitButton().disabled).toBe(true);
   });
@@ -436,6 +436,23 @@ describe('HomePage — errors', () => {
       await screen.findByText('The recording is too long. The limit is 60 minutes.'),
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
+  it('asks to upload again when a deploy cut the job off', async () => {
+    renderHomePage();
+    const source = await acceptUpload(await submit());
+
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      { type: 'failed', error: { code: 'SERVER_RESTARTING', message: 'Restarting.' } },
+    );
+
+    expect(
+      await screen.findByText(
+        'VoxScribe is restarting for an update. Please upload the file again in a minute.',
+      ),
+    ).toBeDefined();
   });
 
   it('names the server’s own limit when it refuses a recording as too long', async () => {

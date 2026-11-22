@@ -22,6 +22,65 @@ describe('GET /api/health', () => {
     const body = HealthResponseSchema.parse(response.body);
     expect(body.status).toBe('ok');
     expect(body.version).toBe('1.2.3-test');
+    expect(body.commit).toBeNull();
+  });
+
+  it('names the commit of the running image', async () => {
+    const built = createApp({
+      logger: pino({ level: 'silent' }),
+      version: '1.2.3-test',
+      commit: '8f791ec5d0c4b2a1e3f6a7b8c9d0e1f2a3b4c5d6',
+      auth: createTestAuth(),
+      jobs: createTestJobs(),
+      quota: createTestQuota(),
+    });
+
+    const response = await request(built).get('/api/health').expect(200);
+
+    expect(HealthResponseSchema.parse(response.body).commit).toBe(
+      '8f791ec5d0c4b2a1e3f6a7b8c9d0e1f2a3b4c5d6',
+    );
+  });
+});
+
+describe('request log', () => {
+  function createLoggedApp(trustProxy: boolean | number) {
+    const lines: Record<string, unknown>[] = [];
+    const logger = pino(
+      {},
+      {
+        write: (line: string) => {
+          lines.push(JSON.parse(line) as Record<string, unknown>);
+        },
+      },
+    );
+    const logged = createApp({
+      logger,
+      version: '1.2.3-test',
+      auth: createTestAuth(),
+      jobs: createTestJobs(),
+      quota: createTestQuota(),
+      trustProxy,
+    });
+    return { app: logged, lines };
+  }
+
+  it.each([
+    // One hop (the web container's Caddy): its X-Forwarded-For entry is the client; whatever the
+    // client itself put in front of it is ignored.
+    ['the address the trusted proxy saw', 1, /^203\.0\.113\.7$/],
+    // supertest connects over loopback: IPv4, or IPv4-mapped IPv6.
+    ['the socket address without a trusted proxy', false, /^(::ffff:)?127\.0\.0\.1$/],
+  ] as const)('names the client IP: %s', async (_case, trustProxy, clientIp) => {
+    const { app: logged, lines } = createLoggedApp(trustProxy);
+
+    await request(logged)
+      .get('/api/health')
+      .set('X-Forwarded-For', '198.51.100.1, 203.0.113.7')
+      .expect(200);
+
+    const line = lines.find(({ msg }) => msg === 'request completed');
+    expect(line?.['clientIp']).toMatch(clientIp);
   });
 });
 

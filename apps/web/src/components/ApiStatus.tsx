@@ -11,7 +11,7 @@ function toBadgeProps(health: UseQueryResult<HealthResponse>): StatusBadgeProps 
   if (health.isError) {
     return { state: 'error', message: health.error.message };
   }
-  return { state: 'ok', version: health.data.version };
+  return { state: 'ok', version: health.data.version, commit: health.data.commit };
 }
 
 /** API health badge for the app header. */
