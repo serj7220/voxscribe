@@ -1,0 +1,61 @@
+# VoxScribe in production: compose project `voxscribe` on the shared Hetzner server.
+# Lives in /opt/voxscribe next to `.env` (secrets, mode 600) and `release.env` (the image tag).
+# Always run with the project name and both env files (see docs/deploy/runbook.md):
+#   docker compose -p voxscribe -f compose.yml --env-file .env --env-file release.env <command>
+#
+# No `ports:` anywhere: the only way in is the Cloudflare Tunnel (`cloudflared` connects out).
+# Limits are sized for a small server shared with a VPN and an n8n stack.
+
+name: voxscribe
+
+x-defaults: &defaults
+  restart: unless-stopped
+  networks: [voxscribe]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+services:
+  voxscribe-api:
+    <<: *defaults
+    image: ghcr.io/serj7220/voxscribe-api:${VOXSCRIBE_TAG:?set VOXSCRIBE_TAG in release.env}
+    # Only the API gets the application env. (It also sees TUNNEL_TOKEN, which it ignores.)
+    env_file:
+      - path: .env
+        required: true
+    # SIGTERM starts the drain: running jobs may finish for SHUTDOWN_GRACE_MS (60 s), then the
+    # server closes (≤ 10 s). Docker's default 10 s would kill the drain half-way.
+    stop_grace_period: 80s
+    cpus: 1.0
+    mem_limit: 1g
+    # Job temp files go to /tmp in the container's own writable layer: on disk (not counted
+    # against mem_limit) and thrown away with the container on every deploy.
+
+  voxscribe-web:
+    <<: *defaults
+    image: ghcr.io/serj7220/voxscribe-web:${VOXSCRIBE_TAG:?set VOXSCRIBE_TAG in release.env}
+    # No env: the Caddyfile defaults API_UPSTREAM to voxscribe-api:3000.
+    cpus: 0.25
+    mem_limit: 64m
+
+  cloudflared:
+    <<: *defaults
+    # Pinned: a tunnel update is a deliberate change, not a side effect of a restart.
+    image: cloudflare/cloudflared:2026.11.1
+    command: tunnel --no-autoupdate run
+    environment:
+      # Only the tunnel token, read by `cloudflared tunnel run`. The public hostname
+      # (voxscribe.bytlab.org → http://voxscribe-web:80) is configured in Cloudflare.
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      voxscribe-web:
+        condition: service_healthy
+    mem_limit: 128m
+
+networks:
+  voxscribe:
+    # A fixed name, separate from n8n's network: no container outside this project joins it.
+    name: voxscribe_net
