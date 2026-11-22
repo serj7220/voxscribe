@@ -147,6 +147,21 @@ the stack ran locally on the Phase 2 images (both healthy, `voxscribe_net`, api 
 
 **Check:** `actionlint` clean (or reviewed together); a PR shows the image builds succeed (push only on `main`).
 
+**Agreed changes (2026-11-22):** `ci.yml` = `pull_request` + `workflow_call` (the push-to-`main` trigger moved
+to `deploy.yml`, which calls it as its `check` job — one run per commit); image builds without push on PRs
+(no `packages: write` there); tag = full commit SHA, **no `latest`** (after a rollback it would point at the
+wrong image); **private** GHCR images — the deploy job's own `GITHUB_TOKEN` (`packages: read`) goes over SSH
+stdin to `deploy.sh`, which logs in into a throw-away `DOCKER_CONFIG`; plain `ssh` (no third-party SSH
+action) with a pinned `known_hosts`, and the CI key is a forced command
+(`restrict,command="/opt/voxscribe/deploy.sh"`): the remote side is `deploy.sh <tag>`, not a shell line;
+`workflow_dispatch` with `tag` deploys an existing image without checks/build (rollback); no required
+reviewer (merge = deploy); the **first deploy is the first merge** (server prepared by server-setup steps
+1–4 first). `deploy.sh` (new, `deploy/`): validates the tag, `flock`, pulls all services, checks both
+images are local before switching, `up -d --pull never`, restores `release.env` if `up` fails, waits for
+the API's health (180 s), removes VoxScribe images other than current + previous. Checked: `actionlint` and
+`shellcheck` clean; `deploy.sh` run in a Linux container against local images (deploy, deploy, rollback
+via `SSH_ORIGINAL_COMMAND`, roll forward, missing image, injection attempt, missing/bad token, cleanup).
+
 ## Phase 5 — First deploy (developer, guided by the runbooks)
 
 Each step has a check before the next:
@@ -228,6 +243,14 @@ _(Claude Code: add ideas here instead of implementing them.)_
   127.0.0.1). Skip successful `/api/health` in `autoLogging.ignore` if the noise bothers.
 - Phase 2: base images by tag (`node:24-trixie-slim`, `caddy:2-alpine`); pin by digest and let
   Dependabot/Renovate bump them **[template]**.
+- Phase 4: actions by major tag (`@v7`, `@v4`); pin by commit SHA + Dependabot for actions
+  **[template]**.
+- Phase 4: `deploy.sh` removes only `ghcr.io/serj7220/voxscribe-*`; an old `cloudflared` image stays
+  after a version bump (a few tens of MB) — remove it by hand then.
+- Phase 4: the PR image builds read the cache of `main` but don't write their own; a PR with many
+  pushes rebuilds changed layers each time. Fine for now.
+- Phase 4: the smoke test checks `/api/health` only. Phase 6: SSE through the tunnel (Cloudflare must
+  not buffer `text/event-stream`), a real job, sign-in.
 - Phase 3: `read_only: true` root filesystem for the API (and web) — needs a writable temp dir
   (volume) first; M8 hardening together with CSP/headers.
 - Phase 3: a deploy doesn't copy `compose.yml` (the CI key may only run `deploy.sh`); a changed
