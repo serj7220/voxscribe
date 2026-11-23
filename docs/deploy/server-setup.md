@@ -1,7 +1,8 @@
 # Server setup
 
 One-time setup of the production server for VoxScribe. Day-to-day operations (deploy, rollback,
-logs, secrets) are in [runbook.md](runbook.md). Why it is built this way: ADR-0010 (Phase 6).
+logs, secrets) are in [runbook.md](runbook.md). Why it is built this way:
+[ADR-0010](../adr/0010-deployment-tunnel-docker-compose.md).
 
 > **The server is shared.** It also runs the owner's VPN, an n8n stack and a host nginx. VoxScribe
 > changes nothing outside its own compose project: no firewall rules, no published ports, no
@@ -39,7 +40,8 @@ Limits: api 1 CPU / 1 GiB, web 0.25 CPU / 64 MiB, cloudflared 128 MiB.
       `https://voxscribe.bytlab.org/login`, own Google client, Resend as the email provider.
 - [x] Production OpenAI and Anthropic keys, a production `SESSION_SECRET`.
 - [x] GitHub environment `production` (deployments from `main` only) with the secrets
-      `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`.
+      `DEPLOY_HOST`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and the variable `DEPLOY_USER`
+      (`deploy` — a variable, not a secret: GitHub would mask every "deploy" in the logs).
 
 ## Files in /opt/voxscribe
 

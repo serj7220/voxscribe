@@ -107,11 +107,12 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       # The server's authorized_keys turns this key into one command: `deploy.sh <tag>`. The
-      # registry token goes on stdin, never on a command line.
+      # registry token goes on stdin, never on a command line. The user name is a variable, not a
+      # secret: GitHub masks secret values everywhere in the log, and "deploy" is a common word.
       - name: Deploy ${{ env.TAG }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s\n' "$REGISTRY_TOKEN" | ssh \
