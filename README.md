@@ -4,9 +4,11 @@
 
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
+**Live:** [voxscribe.bytlab.org](https://voxscribe.bytlab.org) (sign-in required; access by invitation).
+
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
-> jobs with live progress, behind sign-in (one central identity provider) with daily quotas;
-> deployment is next — see the [roadmap](#roadmap).
+> jobs with live progress, behind sign-in (one central identity provider) with daily quotas, and
+> every merge to `main` deploys itself — see the [roadmap](#roadmap).
 
 ## Features
 
@@ -92,7 +94,9 @@ packages/
 docs/
   adr/        Architecture Decision Records
   milestones/ Milestone specs
+  deploy/     Server setup and the production runbook
   auth0-setup.md  Setting up the Auth0 tenant and application for sign-in
+deploy/       Production compose stack, env template, deploy script
 ```
 
 The web app and the API are served from one origin: the SPA calls `/api/*`. In development, Vite
@@ -323,6 +327,29 @@ Read by the API from the root `.env` and validated at startup (the process exits
 \*\* `.env.example` sets `fake` for local runs. The code defaults are the real providers, so a
 production server with a missing setting fails at startup instead of silently returning fake output.
 
+## Deployment
+
+Production runs on a small shared VPS as one Docker Compose project, reached only through its own
+Cloudflare Tunnel — the server publishes no ports:
+
+```
+Browser ─► Cloudflare (TLS, 100 MB body limit) ─► Tunnel "voxscribe" (outbound from the server)
+                                                     │
+VPS ─► compose project "voxscribe", network "voxscribe_net" (no published ports)
+         cloudflared ─► voxscribe-web :80   (Caddy: the SPA, /api/* → voxscribe-api:3000)
+                                         └─► voxscribe-api :3000 (Node 24 + ffmpeg)
+```
+
+Every merge to `main` runs [`deploy.yml`](.github/workflows/deploy.yml): the CI checks, both
+images built and pushed to private GHCR (tag = commit SHA), [`deploy.sh`](deploy/deploy.sh) over
+SSH (a forced command — the CI key can run nothing else), then a smoke test through Cloudflare that
+`/api/health` reports the new commit. A rollback is a manual run of the same workflow with an
+earlier tag. On redeploy the API drains: new jobs get "restarting", running jobs get up to 60 s.
+
+- [Server setup](docs/deploy/server-setup.md) — one-time preparation of the server
+- [Runbook](docs/deploy/runbook.md) — deploy, rollback, logs, secrets, uptime monitor
+- [ADR-0010](docs/adr/0010-deployment-tunnel-docker-compose.md) — why Compose + Tunnel + push-based CD
+
 ## Scripts
 
 Run from the repository root. Nx runs each task in every project that defines it and caches the results.
@@ -348,7 +375,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M3.1** Summarize a finished result
 - [x] **M4** SSO & budget protection
 - [x] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
-- [ ] **M5** First deploy + CD
+- [x] **M5** First deploy + CD — Docker Compose behind a Cloudflare Tunnel, deploy on merge
 - [ ] **M6** Audit log & admin
 - [ ] **M7** UX & demo mode
 - [ ] **M8** Quality hardening
