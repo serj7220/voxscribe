@@ -218,6 +218,10 @@ deploy's tag, then forward again with the new one; `DEPLOY_USER` becomes an envi
 number 0010. SSE through the tunnel was already confirmed in Phase 5 (progress arrived step by step).
 UptimeRobot keyword monitor set up by the developer (2026-11-23): status Up, test alert email
 received; the auto-created monitor of the home page was removed as a duplicate.
+Rollback tried 2026-11-23: after the merge of PR #9 (`6217fea`, deployed in 14 s, smoke test
+live at once), `workflow_dispatch` with `tag=658cda3…` → checks and build skipped, deploy 13 s,
+`/api/health` reported `658cda3`; the same with `tag=6217fea…` → forward again. Both swapped
+`VOXSCRIBE_TAG`/`PREVIOUS_TAG` as designed.
 
 ---
 
@@ -226,7 +230,7 @@ received; the auto-created monitor of the home page was removed as a duplicate.
 - [x] `https://voxscribe.bytlab.org` serves the app through its own Cloudflare Tunnel; no ports opened on the server
 - [x] Sign-in via the production Auth0 app (own Google client, real email provider)
 - [x] Video → result with live SSE progress in production; uploads > 95 MB refused cleanly
-- [ ] Merge to `main` deploys automatically; smoke test checks the deployed commit; rollback documented and tried once
+- [x] Merge to `main` deploys automatically; smoke test checks the deployed commit; rollback documented and tried once
 - [x] VPN, n8n and host nginx untouched and working
 - [x] No secrets in the repo, images or CI logs; server `.env` is `600`
 - [x] Uptime monitor with alerts; runbooks and the deployment ADR in place
