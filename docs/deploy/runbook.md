@@ -17,9 +17,9 @@ alias vx='docker compose -p voxscribe -f compose.yml --env-file .env --env-file 
 
 ## Contents
 
-- [Deploy a tag](#deploy-a-tag) · [Roll back](#roll-back) · [What users see during a deploy](#what-users-see-during-a-deploy)
-- [Status and health](#status-and-health) · [Logs](#logs) · [Restart](#restart)
-- [Change settings](#change-settings-env) · [Rotate secrets](#rotate-secrets)
+- [Deploy a tag](#deploy-a-tag) · [How the server pulls private images](#how-the-server-pulls-private-images) · [Roll back](#roll-back) · [What users see during a deploy](#what-users-see-during-a-deploy)
+- [Status and health](#status-and-health) · [Uptime monitor](#uptime-monitor) · [Logs](#logs) · [Restart](#restart)
+- [Change settings](#change-settings-env) · [Rotate secrets](#rotate-secrets) · [Secret expiry](#secret-expiry)
 - [Check the neighbours](#check-the-neighbours) · [Free disk space](#free-disk-space)
 - [Try the images on a laptop](#try-the-images-on-a-laptop)
 
@@ -63,6 +63,26 @@ Then [check the neighbours](#check-the-neighbours).
 
 When `compose.yml` or `deploy.sh` changed in the repo, copy them to the server first (`scp`, see
 server-setup step 1) — a deploy doesn't update them.
+
+## How the server pulls private images
+
+The GHCR packages `voxscribe-api` and `voxscribe-web` are **private** (the default for a new
+package; the repository is private too) — keep them so. The server still pulls them without a
+stored login:
+
+1. `deploy.yml` labels each image `org.opencontainers.image.source=<this repository>`. A package
+   published by a workflow of a repository is linked to it and inherits its access: workflows of
+   this repository may read it.
+2. The deploy job runs with `packages: read`; its own `GITHUB_TOKEN` goes over SSH **stdin** to
+   `deploy.sh` (never on a command line, never in a file in the repo).
+3. `deploy.sh` points `DOCKER_CONFIG` at a fresh `mktemp -d` directory, `docker login ghcr.io`
+   there, pulls, logs out and deletes the directory on exit (`trap`). `~deploy/.docker/config.json`
+   is not read or written — the server keeps **no registry credential**.
+4. The token expires when the job ends, so a stolen copy is useless minutes later.
+
+So a pull outside CI needs a token by hand (see "By hand" above), and `--no-pull` works only with
+images already on the server. If GitHub ever says the package isn't linked: package settings →
+"Manage Actions access" → add this repository with the **Read** role.
 
 ## Roll back
 
@@ -108,6 +128,24 @@ curl -s https://voxscribe.bytlab.org/api/health   # through Cloudflare + tunnel 
 
 `unhealthy` on `voxscribe-api` with the site down: look at its logs first. `cloudflared` restarting:
 usually the tunnel token (rotated or deleted in Cloudflare).
+
+## Uptime monitor
+
+UptimeRobot (free plan) checks the site from outside, through Cloudflare and the tunnel — the same
+path as a user:
+
+| Setting        | Value                                                                      |
+| -------------- | -------------------------------------------------------------------------- |
+| Monitor type   | **Keyword** (an HTTP 200 alone would pass a Cloudflare error page)         |
+| URL            | `https://voxscribe.bytlab.org/api/health`                                  |
+| Keyword        | `"status":"ok"` — alert when it **doesn't exist**                          |
+| Interval       | 5 minutes (the free plan's shortest)                                       |
+| Alert contacts | the owner's email; alert after the first failed check, and on recovery too |
+
+A deploy takes the API down for a few seconds — shorter than the interval, so it rarely alerts. An
+alert that doesn't clear on the next check: [status and health](#status-and-health), then the logs.
+The checks show up in the API log as requests from UptimeRobot's addresses — the `clientIp` count
+in [Logs](#logs) includes them.
 
 ## Logs
 
@@ -162,6 +200,25 @@ one.** Revoke last, so a typo doesn't take the site down.
 | `TUNNEL_TOKEN`       | Cloudflare dashboard → Networking → Tunnels → voxscribe → Rotate token (Refresh token if it leaked). The running connector stays up until restarted                                                            | `vx up -d` recreates `cloudflared`: seconds of downtime (one replica)          |
 | `SESSION_SECRET`     | generate: `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"` (on the laptop)                                                                                                                | **everyone is signed out**                                                     |
 | `DEPLOY_SSH_KEY`     | new key pair on the laptop; public key into `~deploy/.ssh/authorized_keys` (with the forced command), private key into the GitHub environment secret; remove the old line                                      | next CI deploy uses the new key                                                |
+
+## Secret expiry
+
+Most of these don't expire by default; the risk is a date set at creation and forgotten. Put a
+calendar reminder two weeks before each date that applies, and rotate as above.
+
+| Secret / item                  | Expires                                                                                                          | Reminder                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `OPENAI_API_KEY`               | no expiry; the project's monthly spend limit can stop it — check the limit, not a date                           | monthly glance at usage                     |
+| `ANTHROPIC_API_KEY`            | no expiry; the workspace spend limit can stop it                                                                 | monthly glance at usage                     |
+| `OIDC_CLIENT_SECRET` (Auth0)   | no expiry; rotate yearly                                                                                         | yearly                                      |
+| Google OAuth client (in Auth0) | the secret doesn't expire, but Google removes OAuth clients unused for months — sign in with Google now and then | sign in with Google at least once a quarter |
+| Resend API key                 | no expiry; the `bytlab.org` domain verification breaks if its DNS records are removed                            | yearly                                      |
+| `TUNNEL_TOKEN`                 | no expiry; rotate if it leaked                                                                                   | —                                           |
+| `SESSION_SECRET`               | no expiry; rotating signs everyone out                                                                           | yearly, at a quiet time                     |
+| `DEPLOY_SSH_KEY`               | no expiry (plain ed25519 key)                                                                                    | yearly                                      |
+| Hand-deploy GitHub token       | the 1 day set when creating it; delete it after use                                                              | —                                           |
+| CI `GITHUB_TOKEN`              | issued per job, gone when it ends                                                                                | —                                           |
+| Domain `bytlab.org`            | the registration's renewal date (registrar) — the site, Auth0 links and email all depend on it                   | 1 month before renewal; keep auto-renew on  |
 
 ## Check the neighbours
 

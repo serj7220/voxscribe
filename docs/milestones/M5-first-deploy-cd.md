@@ -184,6 +184,18 @@ Each step has a check before the next:
 8. **GitHub:** environment `production` + secrets; make GHCR packages public after the first push.
 9. Merge the PR → watch `deploy.yml` → smoke test green → `docker ps` shows n8n and the VPN still up.
 
+**Done 2026-11-23.** Steps 2–7 were done before Phase 1 (see `server-setup.md`); step 8's "make GHCR
+packages public" was replaced in Phase 4 — the packages stay **private** and each deploy pulls with
+the job's own `GITHUB_TOKEN` (runbook: "How the server pulls private images"). PR #8 merged, first
+`deploy.yml` run green (smoke test: one Cloudflare `530` while the tunnel connected, then live).
+Checked by the developer: all three containers up, api/web healthy; `clientIp` = the developer's
+public IP (plus the GitHub runner and `::ffff:127.0.0.1` for the Docker healthcheck, no `172.x`);
+Auth0 + Google sign-in over https without the "Authorize App" screen; a 6-min recording → translation
+and summary with live SSE progress through the tunnel; `curl` 99.8 MB → `413 FILE_TOO_LARGE` (API),
+150 MB → `413` from Cloudflare, UI with a 600 MB file → "The limit is 500 MB" (in a browser the
+95 MB limit is reached only when extraction fails); n8n, postgres, n8n's cloudflared and
+`amnezia-awg2` kept their uptime, VPN and n8n work; host memory used 1.1 → 1.3 GiB.
+
 ## Phase 6 — Verify, monitor, document
 
 - **Manual production check:** Google sign-in and email/password signup (verification email from `noreply@bytlab.org`);
@@ -199,17 +211,25 @@ Each step has a check before the next:
 - Secret expiry list in `runbook.md` (Auth0/Google client secrets, API keys, tunnel token) — the developer adds reminders.
 - Mark M5 as done in the README roadmap.
 
+**Agreed changes (2026-11-23):** UptimeRobot keyword monitor on `"status":"ok"` (runbook "Uptime
+monitor"); the rollback is tried after this phase's merge — `workflow_dispatch` with the first
+deploy's tag, then forward again with the new one; `DEPLOY_USER` becomes an environment
+**variable** (`vars.DEPLOY_USER`), not a secret — GitHub masked every "deploy" in the logs. ADR
+number 0010. SSE through the tunnel was already confirmed in Phase 5 (progress arrived step by step).
+UptimeRobot keyword monitor set up by the developer (2026-11-23): status Up, test alert email
+received; the auto-created monitor of the home page was removed as a duplicate.
+
 ---
 
 ## Definition of Done
 
-- [ ] `https://voxscribe.bytlab.org` serves the app through its own Cloudflare Tunnel; no ports opened on the server
-- [ ] Sign-in via the production Auth0 app (own Google client, real email provider)
-- [ ] Video → result with live SSE progress in production; uploads > 95 MB refused cleanly
+- [x] `https://voxscribe.bytlab.org` serves the app through its own Cloudflare Tunnel; no ports opened on the server
+- [x] Sign-in via the production Auth0 app (own Google client, real email provider)
+- [x] Video → result with live SSE progress in production; uploads > 95 MB refused cleanly
 - [ ] Merge to `main` deploys automatically; smoke test checks the deployed commit; rollback documented and tried once
-- [ ] VPN, n8n and host nginx untouched and working
-- [ ] No secrets in the repo, images or CI logs; server `.env` is `600`
-- [ ] Uptime monitor with alerts; runbooks and the deployment ADR in place
+- [x] VPN, n8n and host nginx untouched and working
+- [x] No secrets in the repo, images or CI logs; server `.env` is `600`
+- [x] Uptime monitor with alerts; runbooks and the deployment ADR in place
 
 ## Out of scope for M5
 
@@ -222,7 +242,7 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - M6: persistent volume for the audit log + backup.
 - Optional: Auth0 custom domain `login.bytlab.org`.
-- Optional (developer): find out what the host nginx serves; stop it if unused.
+- Optional (developer): find out what the host nginx serves (`chat.bytlab.org`?); stop it if unused.
 - Phase 1: a job cut off by a deploy (`SERVER_RESTARTING`) keeps its quota charge once its
   first transcription call started — the M4 "no refund" rule. Revisit if deploys get frequent
   (release the reservation for `SERVER_RESTARTING`).
@@ -241,6 +261,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
   Precompress at build time (`.gz`/`.br` + `file_server { precompressed }`) if downloads add up.
 - Phase 2: the Docker `HEALTHCHECK` (every 30 s) adds a pino-http line per check (`clientIp`
   127.0.0.1). Skip successful `/api/health` in `autoLogging.ignore` if the noise bothers.
+  **Phase 5 (production):** the healthcheck lines from `::ffff:127.0.0.1` are more than half of
+  the API log → **M6**: don't log successful local health checks, or log them at `debug`.
+  UptimeRobot adds one line per 5 min from outside — keep those (they show the external path).
+- M7: a `/privacy` page — the Google OAuth Branding screen links to it.
 - Phase 2: base images by tag (`node:24-trixie-slim`, `caddy:2-alpine`); pin by digest and let
   Dependabot/Renovate bump them **[template]**.
 - Phase 4: actions by major tag (`@v7`, `@v4`); pin by commit SHA + Dependabot for actions
@@ -249,8 +273,8 @@ _(Claude Code: add ideas here instead of implementing them.)_
   after a version bump (a few tens of MB) — remove it by hand then.
 - Phase 4: the PR image builds read the cache of `main` but don't write their own; a PR with many
   pushes rebuilds changed layers each time. Fine for now.
-- Phase 4: the smoke test checks `/api/health` only. Phase 6: SSE through the tunnel (Cloudflare must
-  not buffer `text/event-stream`), a real job, sign-in.
+- Phase 4: the smoke test checks `/api/health` only. SSE through the tunnel, a real job and sign-in
+  were checked by hand in Phase 5; an automated end-to-end check in production is M8 (Playwright).
 - Phase 3: `read_only: true` root filesystem for the API (and web) — needs a writable temp dir
   (volume) first; M8 hardening together with CSP/headers.
 - Phase 3: a deploy doesn't copy `compose.yml` (the CI key may only run `deploy.sh`); a changed
@@ -259,3 +283,8 @@ _(Claude Code: add ideas here instead of implementing them.)_
   against `--metrics`) — only `restart: unless-stopped` now.
 - Phase 2: the build stages install the root devDependencies too (eslint, nx, …) — build-only,
   not in the runtime images; slower first build, nothing more.
+- Phase 5: GitHub masks every secret value in the logs, and `DEPLOY_USER` is `deploy` — so the
+  `[deploy]` prefix of `deploy.sh` and `~/.ssh/deploy_key` show as `[***]` / `***_key`. Cosmetic
+  (the user name isn't secret). **Done in Phase 6:** `DEPLOY_USER` is an environment variable now.
+- Phase 5: the first smoke-test attempt gets Cloudflare `530` — `cloudflared` starts only after the
+  web is healthy, so the tunnel isn't connected yet; the next attempt (5 s later) passes. Expected.
