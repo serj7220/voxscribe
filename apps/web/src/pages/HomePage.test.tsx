@@ -357,9 +357,13 @@ describe('HomePage — a job from upload to result', () => {
   });
 
   it.each([
-    ['Transcript', { sourceLang: 'auto', mode: 'transcript' }],
-    ['Translation', { sourceLang: 'de', mode: 'translation', targetLang: 'uk' }],
-    ['Summary', { sourceLang: 'de', mode: 'summary', targetLang: 'uk' }],
+    // `none`: these tests switch browser extraction off.
+    ['Transcript', { sourceLang: 'auto', mode: 'transcript', extraction: 'none' }],
+    [
+      'Translation',
+      { sourceLang: 'de', mode: 'translation', targetLang: 'uk', extraction: 'none' },
+    ],
+    ['Summary', { sourceLang: 'de', mode: 'summary', targetLang: 'uk', extraction: 'none' }],
   ] as const)('sends the right fields in %s mode', async (modeName, expected) => {
     renderHomePage();
     chooseMode(modeName);

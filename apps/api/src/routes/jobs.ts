@@ -6,6 +6,7 @@ import {
   type JobEvent,
   JobIdSchema,
   JobSnapshotSchema,
+  JobUploadFieldsSchema,
   type SummaryResponse,
   SummaryResponseSchema,
   TranscribeOptionsSchema,
@@ -88,6 +89,7 @@ export function createJobsRouter({
         );
       }
       const options = parseRequest(TranscribeOptionsSchema, req.body);
+      const { extraction } = parseRequest(JobUploadFieldsSchema, req.body);
       const requestId = getRequestId(req);
 
       const jobId = runner.submit({
@@ -99,7 +101,8 @@ export function createJobsRouter({
           sizeBytes: file.size,
         },
         options,
-        ownerId: user.id,
+        owner: { id: user.id, email: user.email },
+        extraction,
         budget: quota.forUser(user),
         ...(requestId !== undefined && { requestId }),
       });
@@ -137,7 +140,9 @@ export function createJobsRouter({
 
   // No body: the summary is always of the transcript kept in the job (see `JobSummarizer`).
   router.post('/jobs/:id/summary', async (req, res) => {
-    const jobId = findJob(store, req.params.id, signedInUser(req)).id;
+    const user = signedInUser(req);
+    const jobId = findJob(store, req.params.id, user).id;
+    const requestId = getRequestId(req);
     const startedAt = performance.now();
     const requestMs = () => Math.round(performance.now() - startedAt);
 
@@ -150,7 +155,11 @@ export function createJobsRouter({
     });
 
     try {
-      const { response, from, stats } = await summarizer.summarize(jobId, controller.signal);
+      const { response, from, stats } = await summarizer.summarize(jobId, controller.signal, {
+        id: user.id,
+        email: user.email,
+        ...(requestId !== undefined && { requestId }),
+      });
       // Never the summary or the transcript — only what the request cost.
       req.log.info(
         {

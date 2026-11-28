@@ -14,6 +14,9 @@ coverage/
 !.env.example
 !.env.*.example
 
+# Local app data (audit log) of `pnpm dev`
+apps/api/data/
+
 # Logs
 *.log
 logs/

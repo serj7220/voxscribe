@@ -1,6 +1,9 @@
 import { getSummarySource, type SourceLanguage, type SummaryResponse } from '@voxscribe/shared';
 
+import type { SummaryCall, SummaryRequester } from '../audit/record-summary';
+import { toErrorResponse } from '../lib/error-response';
 import { HttpError } from '../lib/http-error';
+import { SUMMARIZE_PROMPT_VERSION } from '../prompts/summarize';
 import type { LlmProvider } from '../providers/llm';
 import { summarizeText } from '../services/summarize';
 import { detectLanguage } from '../text/detect-language';
@@ -18,14 +21,28 @@ export interface SummaryOutcome {
 }
 
 export interface JobSummarizer {
-  /** `signal` — the client went away; the call is aborted only if nobody else waits for it. */
-  summarize(jobId: string, signal: AbortSignal): Promise<SummaryOutcome>;
+  /**
+   * `signal` — the client went away; the call is aborted only if nobody else waits for it.
+   * `requester` — who asks; the call this request starts is reported to `onCall` under it.
+   */
+  summarize(
+    jobId: string,
+    signal: AbortSignal,
+    requester?: SummaryRequester,
+  ): Promise<SummaryOutcome>;
 }
 
 export interface JobSummarizerDeps {
   store: JobStore;
   llmProvider: LlmProvider;
   maxOutputTokens: number;
+  /**
+   * Once per LLM call this summarizer started — completed, failed or aborted — for the audit
+   * log. Not for a summary answered from the job or joined in flight (they cost nothing more).
+   */
+  onCall?: (call: SummaryCall) => void;
+  /** Wall clock for `SummaryCall.finishedAt`; tests pin it. */
+  now?: () => number;
 }
 
 interface CallResult {
@@ -50,18 +67,17 @@ export function createJobSummarizer({
   store,
   llmProvider,
   maxOutputTokens,
+  onCall,
+  now = Date.now,
 }: JobSummarizerDeps): JobSummarizer {
   const flights = new Map<string, Flight>();
 
   const call = async (
     jobId: string,
-    { text, lang }: { text: string; lang: SourceLanguage },
+    { text, summaryLang }: { text: string; summaryLang: SourceLanguage },
     signal: AbortSignal,
   ): Promise<CallResult> => {
     const startedAt = performance.now();
-    // `auto`: name the language ourselves when we can tell — an LLM told "the language of the
-    // transcript" once answered an English transcript in French. Otherwise it stays the LLM's call.
-    const summaryLang = lang === 'auto' ? (detectLanguage(text) ?? 'auto') : lang;
     const step = await summarizeText(
       { text, ...(summaryLang !== 'auto' && { targetLang: summaryLang }), signal },
       { llmProvider, maxOutputTokens },
@@ -80,10 +96,56 @@ export function createJobSummarizer({
     return { response, stats: { promptVersion: step.promptVersion, llmCalls: step.llmCalls } };
   };
 
-  const startFlight = (jobId: string, source: { text: string; lang: SourceLanguage }): Flight => {
+  /** Reports the call this summarizer made; a summary of an empty transcript made none. */
+  const report = (
+    jobId: string,
+    requester: SummaryRequester | undefined,
+    call: Omit<SummaryCall, 'jobId' | 'requester' | 'model' | 'finishedAt'>,
+  ) => {
+    if (requester) {
+      onCall?.({ jobId, requester, model: llmProvider.model, finishedAt: now(), ...call });
+    }
+  };
+
+  const startFlight = (
+    jobId: string,
+    { text, lang }: { text: string; lang: SourceLanguage },
+    requester: SummaryRequester | undefined,
+  ): Flight => {
     const controller = new AbortController();
+    // `auto`: name the language ourselves when we can tell — an LLM told "the language of the
+    // transcript" once answered an English transcript in French. Otherwise it stays the LLM's call.
+    const summaryLang = lang === 'auto' ? (detectLanguage(text) ?? 'auto') : lang;
+    const startedAt = performance.now();
+    const elapsedMs = () => Math.round(performance.now() - startedAt);
+    const promise = call(jobId, { text, summaryLang }, controller.signal).then(
+      (result) => {
+        if (result.stats.llmCalls > 0) {
+          const { usage, processingMs } = result.response;
+          report(jobId, requester, {
+            lang: summaryLang,
+            promptVersion: result.stats.promptVersion,
+            tokens: { in: usage.llmInputTokens, out: usage.llmOutputTokens },
+            processingMs,
+            status: 'completed',
+          });
+        }
+        return result;
+      },
+      (error: unknown) => {
+        report(jobId, requester, {
+          lang: summaryLang,
+          promptVersion: SUMMARIZE_PROMPT_VERSION,
+          processingMs: elapsedMs(),
+          ...(controller.signal.aborted
+            ? { status: 'cancelled' as const }
+            : { status: 'failed' as const, errorCode: toErrorResponse(error).code }),
+        });
+        throw error;
+      },
+    );
     const flight: Flight = {
-      promise: call(jobId, source, controller.signal).finally(() => {
+      promise: promise.finally(() => {
         // Succeeded or failed, the next request starts from the job again (stored or a retry).
         if (flights.get(jobId) === flight) {
           flights.delete(jobId);
@@ -97,7 +159,7 @@ export function createJobSummarizer({
   };
 
   return {
-    async summarize(jobId, signal) {
+    async summarize(jobId, signal, requester) {
       const job = store.get(jobId);
       if (!job) {
         throw jobNotFoundError();
@@ -116,7 +178,7 @@ export function createJobSummarizer({
       signal.throwIfAborted();
 
       const existing = flights.get(jobId);
-      const flight = existing ?? startFlight(jobId, source);
+      const flight = existing ?? startFlight(jobId, source, requester);
       flight.waiters += 1;
       try {
         const { response, stats } = await untilAborted(flight.promise, signal);

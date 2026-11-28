@@ -1,5 +1,8 @@
 import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
+import { createAuditLog } from './audit/audit-log';
+import { createFileAuditSink } from './audit/audit-sink';
+import { scheduleAuditRetention } from './audit/retention';
 import { createAuthProviders } from './auth/providers';
 import { createSessions } from './auth/session';
 import { createLoginTransactions } from './auth/transaction';
@@ -38,6 +41,18 @@ if (mediaTools) {
   );
 }
 
+// Fails the start-up when the data dir can't be created: a server that loses every audit record
+// (and, from Phase 3 on, the quota) must not look healthy.
+const audit = createAuditLog({
+  sink: await createFileAuditSink({ dir: env.AUDIT_DIR }),
+  logger,
+});
+const stopRetention = scheduleAuditRetention({
+  dir: env.AUDIT_DIR,
+  retentionMonths: env.AUDIT_RETENTION_MONTHS,
+  logger,
+});
+
 const jobs = createJobs({
   mediaTools,
   maxSegmentSec: env.TRANSCRIBE_SEGMENT_SEC,
@@ -50,6 +65,7 @@ const jobs = createJobs({
   ttlMs: env.JOB_TTL_MS,
   validate: env.NODE_ENV !== 'production',
   logger,
+  audit,
 });
 
 const secureCookies = env.NODE_ENV === 'production';
@@ -97,6 +113,7 @@ const server = app.listen(env.PORT, (error) => {
     {
       transcription: { provider: env.TRANSCRIPTION_PROVIDER, model: transcriptionProvider.model },
       llm: { provider: env.LLM_PROVIDER, model: llmProvider.model },
+      audit: { dir: env.AUDIT_DIR, retentionMonths: env.AUDIT_RETENTION_MONTHS },
       auth: {
         mode: env.AUTH_MODE,
         appOrigin: env.APP_ORIGIN,
@@ -128,8 +145,11 @@ function shutdown(signal: NodeJS.Signals): void {
 
   // The server keeps listening during the drain: a new job gets a clear 503 from us instead of a
   // proxy error, and the running jobs' event streams stay open until their last event.
-  void jobs.runner.drain(graceMs).then(() => {
+  void jobs.runner.drain(graceMs).then(async () => {
     jobs.store.dispose();
+    stopRetention();
+    // The drained jobs' records are queued last: wait for them before the process ends.
+    await audit.flush();
     logger.info('Jobs stopped, closing the server');
     // Stops accepting connections, closes idle keep-alive ones and waits for in-flight requests.
     server.close((error) => {

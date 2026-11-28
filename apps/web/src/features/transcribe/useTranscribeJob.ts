@@ -131,6 +131,7 @@ export function useTranscribeJob({
           update({ phase: 'uploading', ratio: 0 });
           const newJobId = await createJob({
             request: { ...request, file: prepared.file },
+            extraction: prepared.extractedInBrowser ? 'browser' : 'none',
             signal,
             onProgress: ({ loaded, total }) => {
               update({ phase: 'uploading', ratio: total === 0 ? 0 : loaded / total });

@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadEnv } from './env';
@@ -50,6 +52,9 @@ describe('loadEnv', () => {
       TRANSLATION_CONCURRENCY: 3,
       FFMPEG_PATH: 'ffmpeg',
       FFPROBE_PATH: 'ffprobe',
+      DATA_DIR: path.resolve('data'),
+      AUDIT_DIR: path.resolve('data', 'audit'),
+      AUDIT_RETENTION_MONTHS: 12,
       FAKE_DELAY_MS: 0,
       MAX_CONCURRENT_JOBS: 2,
       MAX_QUEUED_JOBS: 10,
@@ -105,6 +110,25 @@ describe('loadEnv', () => {
       'process.exit called',
     );
     expect(stderr).toHaveBeenCalledWith(expect.stringContaining('MAX_MEDIA_DURATION_SEC'));
+  });
+
+  it('puts the audit log under DATA_DIR unless AUDIT_DIR is set', () => {
+    expect(loadEnv({ ...FAKES, DATA_DIR: '/data' })).toMatchObject({
+      DATA_DIR: path.resolve('/data'),
+      AUDIT_DIR: path.join(path.resolve('/data'), 'audit'),
+    });
+    expect(loadEnv({ ...FAKES, DATA_DIR: '/data', AUDIT_DIR: '/var/audit' }).AUDIT_DIR).toBe(
+      path.resolve('/var/audit'),
+    );
+    expect(loadEnv({ ...FAKES, AUDIT_DIR: '' }).AUDIT_DIR).toBe(path.resolve('data', 'audit'));
+  });
+
+  it.each(['0', '121', 'twelve'])('refuses AUDIT_RETENTION_MONTHS=%s', (value) => {
+    const { exit } = mockExit();
+    expect(() => loadEnv({ ...FAKES, AUDIT_RETENTION_MONTHS: value })).toThrow(
+      'process.exit called',
+    );
+    expect(exit).toHaveBeenCalledWith(1);
   });
 
   it('treats an empty TEMP_DIR as unset', () => {

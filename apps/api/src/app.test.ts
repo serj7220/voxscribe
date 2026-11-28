@@ -47,7 +47,7 @@ describe('request log', () => {
   function createLoggedApp(trustProxy: boolean | number) {
     const lines: Record<string, unknown>[] = [];
     const logger = pino(
-      {},
+      { level: 'debug' },
       {
         write: (line: string) => {
           lines.push(JSON.parse(line) as Record<string, unknown>);
@@ -75,12 +75,35 @@ describe('request log', () => {
     const { app: logged, lines } = createLoggedApp(trustProxy);
 
     await request(logged)
-      .get('/api/health')
+      .get('/api/config')
       .set('X-Forwarded-For', '198.51.100.1, 203.0.113.7')
       .expect(200);
 
     const line = lines.find(({ msg }) => msg === 'request completed');
     expect(line?.['clientIp']).toMatch(clientIp);
+  });
+
+  // pino levels: 20 = debug, 30 = info.
+  it.each(['/api/health', '/api/health?probe=uptime'])(
+    'logs a successful health check (%s) at debug',
+    async (path) => {
+      const { app: logged, lines } = createLoggedApp(false);
+
+      await request(logged).get(path).expect(200);
+
+      expect(lines.find(({ msg }) => msg === 'request completed')?.['level']).toBe(20);
+    },
+  );
+
+  it('logs every other request at info, as before', async () => {
+    const { app: logged, lines } = createLoggedApp(false);
+
+    await request(logged).get('/api/config').expect(200);
+    await request(logged).get('/api/healthz').expect(404);
+
+    expect(
+      lines.filter(({ msg }) => msg === 'request completed').map(({ level }) => level),
+    ).toEqual([30, 30]);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   JobSnapshotSchema,
   SummaryResponseSchema,
   type TranscribeOptions,
+  type UploadExtraction,
 } from '@voxscribe/shared';
 import { useEffect, useRef } from 'react';
 import { z } from 'zod';
@@ -68,12 +69,19 @@ export interface CreateJobRequest extends TranscribeOptions {
 
 export interface CreateJobVariables {
   request: CreateJobRequest;
+  /** Whether the file is audio this browser extracted — for the server's statistics only. */
+  extraction?: UploadExtraction;
   onProgress?: (progress: UploadProgress) => void;
   signal?: AbortSignal;
 }
 
 /** Uploads the file with the options as multipart fields; the API answers 202 with the job id. */
-export async function createJob({ request, onProgress, signal }: CreateJobVariables) {
+export async function createJob({
+  request,
+  extraction = 'none',
+  onProgress,
+  signal,
+}: CreateJobVariables) {
   const { file, sourceLang, mode, targetLang } = request;
   const body = new FormData();
   body.append('file', file);
@@ -83,6 +91,7 @@ export async function createJob({ request, onProgress, signal }: CreateJobVariab
   if (targetLang !== undefined) {
     body.append('targetLang', targetLang);
   }
+  body.append('extraction', extraction);
   const { jobId } = await uploadWithProgress({
     path: '/jobs',
     body,

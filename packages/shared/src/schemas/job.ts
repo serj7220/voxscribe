@@ -152,6 +152,9 @@ export const JobUploadFieldsSchema = z.object({
 export type JobUploadFieldsInput = z.input<typeof JobUploadFieldsSchema>;
 export type JobUploadFields = z.output<typeof JobUploadFieldsSchema>;
 
+/** What the browser may report: `browser` or `none`. */
+export type UploadExtraction = JobUploadFields['extraction'];
+
 /** Response of `POST /api/jobs` (HTTP 202): the job runs in the background. */
 export const CreateJobResponseSchema = z.object({ jobId: JobIdSchema });
 

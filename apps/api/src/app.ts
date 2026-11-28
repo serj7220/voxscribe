@@ -98,6 +98,10 @@ export function createApp({
       // The client's address as Express resolved it through `trust proxy` — what the rate limits
       // count. After a deploy it shows whether the proxy chain is trusted right (ADR-0008).
       customProps: (req) => ({ clientIp: req.ip }),
+      // The container's health check and the uptime monitor call this every few seconds; the
+      // successful calls only matter when debugging. Everything else keeps pino-http's default.
+      customLogLevel: (req, res, error) =>
+        isSuccessfulHealthCheck(req, res, error) ? 'debug' : 'info',
       serializers: { req: serializeRequest, res: serializeResponse },
     }),
   );
@@ -144,4 +148,15 @@ export function createApp({
   app.use(errorHandler);
 
   return app;
+}
+
+const HEALTH_PATH = '/api/health';
+
+function isSuccessfulHealthCheck(req: Request, res: Response, error: unknown): boolean {
+  return (
+    error === undefined &&
+    req.method === 'GET' &&
+    req.originalUrl.split('?')[0] === HEALTH_PATH &&
+    res.statusCode < 400
+  );
 }
