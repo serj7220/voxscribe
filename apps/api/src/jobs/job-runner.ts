@@ -1,10 +1,19 @@
+import type { ApiErrorCode } from '@voxscribe/shared';
 import type { Logger } from 'pino';
 
+import type { JobBudget } from '../budget/quota';
 import { toErrorResponse } from '../lib/error-response';
 import { HttpError } from '../lib/http-error';
 import { removeTempDir } from '../media/temp-files';
 import type { JobStore } from './job-store';
-import type { JobInput, JobOutput, JobPipeline } from './types';
+import type {
+  FinishedJob,
+  JobBilling,
+  JobInput,
+  JobOutput,
+  JobPipeline,
+  PreparedAudioFacts,
+} from './types';
 
 export interface JobRunnerOptions {
   store: JobStore;
@@ -14,6 +23,13 @@ export interface JobRunnerOptions {
   /** Jobs allowed to wait for a free slot (`MAX_QUEUED_JOBS`); 0 = no waiting at all. */
   maxQueuedJobs: number;
   logger: Logger;
+  /**
+   * Called once per job, after its final state is stored — completed, failed or cancelled,
+   * including a job stopped while waiting. The audit log hangs here. Must not throw.
+   */
+  onFinished?: (job: FinishedJob) => void;
+  /** Wall clock for `FinishedJob` times; tests pin it. */
+  now?: () => number;
 }
 
 export interface JobRunner {
@@ -64,6 +80,9 @@ interface ActiveJob {
   stopReason?: StopReason;
   submittedAt: number;
   startedAt?: number;
+  /** What the job's budget saw — the runner wraps it, so even a failed job reports its minutes. */
+  billing: JobBilling;
+  prepared?: PreparedAudioFacts;
   /** Settles when the job has reached its final state. */
   finished: Promise<void>;
   markFinished: () => void;
@@ -80,6 +99,8 @@ export function createJobRunner({
   maxConcurrentJobs,
   maxQueuedJobs,
   logger,
+  onFinished,
+  now = Date.now,
 }: JobRunnerOptions): JobRunner {
   const active = new Map<string, ActiveJob>();
   const queue: string[] = [];
@@ -113,8 +134,14 @@ export function createJobRunner({
     const { signal } = job.controller;
     let outcome: Outcome;
     try {
-      const output = await pipeline(job.input, {
+      const input = job.input.budget
+        ? { ...job.input, budget: trackBudget(job.input.budget, job.billing, now) }
+        : job.input;
+      const output = await pipeline(input, {
         signal,
+        onPrepared: (facts) => {
+          job.prepared = facts;
+        },
         onStage: (stage) => {
           store.setStage(id, stage);
         },
@@ -151,8 +178,21 @@ export function createJobRunner({
 
   const finish = (id: string, job: ActiveJob, outcome: Outcome) => {
     active.delete(id);
+    const processingMs =
+      job.startedAt === undefined ? 0 : Math.round(performance.now() - job.startedAt);
     try {
-      record(id, job, outcome);
+      const errorCode = record(id, job, outcome);
+      onFinished?.({
+        id,
+        input: job.input,
+        status: outcome.status,
+        ...(errorCode !== undefined && { errorCode }),
+        ...(outcome.status === 'completed' && { output: outcome.output }),
+        ...(job.prepared && { prepared: job.prepared }),
+        billing: { ...job.billing },
+        processingMs,
+        finishedAt: now(),
+      });
     } catch (error) {
       // Only a bug gets here (a state change the store rejects); don't leave the job hanging.
       logger.error({ err: error, jobId: id }, 'Failed to record the job outcome');
@@ -161,8 +201,8 @@ export function createJobRunner({
     }
   };
 
-  /** Stores the final state and writes the one log line per job. */
-  const record = (id: string, job: ActiveJob, outcome: Outcome) => {
+  /** Stores the final state and writes the one log line per job; returns the error code. */
+  const record = (id: string, job: ActiveJob, outcome: Outcome): ApiErrorCode | undefined => {
     const { options, file, requestId } = job.input;
     const nowMs = performance.now();
     // Never the transcript, the output or the file name — they may contain personal data.
@@ -174,7 +214,7 @@ export function createJobRunner({
         mode: options.mode,
         sourceLang: options.sourceLang,
         targetLang: options.targetLang,
-        ...(job.input.ownerId !== undefined && { ownerId: job.input.ownerId }),
+        ...(job.input.owner && { ownerId: job.input.owner.id }),
         sizeBytes: file.sizeBytes,
         mimeType: file.mimeType,
         queuedMs: Math.round((job.startedAt ?? nowMs) - job.submittedAt),
@@ -187,12 +227,12 @@ export function createJobRunner({
       case 'completed': {
         store.complete(id, outcome.output.response);
         logger.info(fields, 'Job completed');
-        break;
+        return undefined;
       }
       case 'cancelled': {
         store.cancel(id);
         logger.info(fields, 'Job cancelled');
-        break;
+        return 'JOB_CANCELLED';
       }
       case 'failed': {
         const { status, code, message, details } = toErrorResponse(outcome.error);
@@ -204,7 +244,7 @@ export function createJobRunner({
         } else {
           logger[status >= 500 ? 'error' : 'warn']({ ...failed, err: outcome.error }, 'Job failed');
         }
-        break;
+        return code;
       }
     }
   };
@@ -275,7 +315,7 @@ export function createJobRunner({
       assertAccepting();
 
       const { id } = store.create({
-        ...(input.ownerId !== undefined && { ownerId: input.ownerId }),
+        ...(input.owner && { ownerId: input.owner.id }),
         ...(input.requestId !== undefined && { requestId: input.requestId }),
       });
       // Assigned synchronously by the executor below.
@@ -287,6 +327,7 @@ export function createJobRunner({
         input,
         controller: new AbortController(),
         submittedAt: performance.now(),
+        billing: { reservedSec: 0, released: false },
         finished,
         markFinished,
       });
@@ -323,6 +364,26 @@ export function serverRestartingError(): HttpError {
     'SERVER_RESTARTING',
     'The server is restarting for an update. Please try again in a minute.',
   );
+}
+
+/**
+ * The job's budget, with every reservation and release noted in `billing`. The pipeline keeps
+ * its own rules (reserve before the first paid call, release only before it); this only watches.
+ */
+function trackBudget(budget: JobBudget, billing: JobBilling, now: () => number): JobBudget {
+  return {
+    reserve(durationSec) {
+      const reservation = budget.reserve(durationSec);
+      billing.reservedSec += durationSec;
+      billing.reservedAt ??= now();
+      return {
+        release() {
+          reservation.release();
+          billing.released = true;
+        },
+      };
+    },
+  };
 }
 
 function stoppedOutcome({ stopReason }: ActiveJob): Outcome {

@@ -319,6 +319,9 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `FFMPEG_PATH`                | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
 | `FFPROBE_PATH`               | `ffprobe`               | ffprobe binary                                                            |
 | `TEMP_DIR`                   | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
+| `DATA_DIR`                   | `./data`                | The only persistent state: the audit log (`/data` volume in production)   |
+| `AUDIT_DIR`                  | `<DATA_DIR>/audit`      | Monthly audit files `audit-YYYY-MM.jsonl`                                 |
+| `AUDIT_RETENTION_MONTHS`     | `12`                    | Audit files of months that ended longer ago are deleted (1–120)           |
 | `MAX_CONCURRENT_JOBS`        | `2`                     | Jobs processed at the same time                                           |
 | `MAX_QUEUED_JOBS`            | `10`                    | Jobs waiting for a slot; beyond that `503 JOB_QUEUE_FULL` (0 = no queue)  |
 | `JOB_TTL_MS`                 | `1800000`               | How long a finished job and its result stay readable                      |

@@ -15,8 +15,12 @@ export type JobPipelineDeps = PrepareAudioDeps & ProcessMediaDeps;
  * controllable fake instead.
  */
 export function createJobPipeline(deps: JobPipelineDeps): JobPipeline {
-  return async ({ tempDir, file, options, budget }, { signal, onStage, onProgress }) => {
+  return async (
+    { tempDir, file, options, budget },
+    { signal, onStage, onProgress, onPrepared },
+  ) => {
     const prepared = await prepareAudio({ file, workDir: tempDir, signal, onStage }, deps);
+    onPrepared({ durationSec: prepared.durationSec, extracted: prepared.extracted });
 
     // Nothing paid so far. The length is known now (or estimated, without ffmpeg) and is held
     // before the first upstream call; a recording longer than the minutes left fails here.

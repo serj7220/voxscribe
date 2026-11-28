@@ -52,7 +52,7 @@ async function upload(name = 'talk.mp3') {
 }
 
 function context(signal = new AbortController().signal): JobContext {
-  return { signal, onStage: vi.fn(), onProgress: vi.fn() };
+  return { signal, onStage: vi.fn(), onProgress: vi.fn(), onPrepared: vi.fn() };
 }
 
 describe('job pipeline budget', () => {

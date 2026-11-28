@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { MAX_MEDIA_DURATION_SEC } from '@voxscribe/shared';
 import { z } from 'zod';
 
@@ -108,6 +110,14 @@ export const EnvSchema = z
     FFPROBE_PATH: z.string().min(1).default('ffprobe'),
     // Parent of the per-job temp dirs; the OS temp dir when unset (or empty).
     TEMP_DIR: optionalString,
+    // The app's only persistent state: the audit log and the admin page's allowlist. Relative
+    // paths resolve against the working directory (`apps/api` under `pnpm dev`); `/data`, a
+    // named volume, in production.
+    DATA_DIR: z.string().trim().min(1).default('./data'),
+    // The audit log's monthly files; `${DATA_DIR}/audit` when unset (or empty).
+    AUDIT_DIR: optionalString,
+    // Audit files of months that ended longer ago than this are deleted (they hold emails).
+    AUDIT_RETENTION_MONTHS: positiveInt.max(120).default(12),
     // Simulated latency of every fake provider call, so job stages are visible in a local run.
     FAKE_DELAY_MS: z.coerce.number().int().nonnegative().default(0),
     MAX_CONCURRENT_JOBS: positiveInt.default(2),
@@ -234,7 +244,11 @@ export const EnvSchema = z
       if (!transcription || !llm || !productionSafe || OIDC === null) {
         return z.NEVER;
       }
-      return { ...rest, OIDC, ...transcription, ...llm };
+      const DATA_DIR = path.resolve(rest.DATA_DIR);
+      const AUDIT_DIR = rest.AUDIT_DIR
+        ? path.resolve(rest.AUDIT_DIR)
+        : path.join(DATA_DIR, 'audit');
+      return { ...rest, DATA_DIR, AUDIT_DIR, OIDC, ...transcription, ...llm };
     },
   );
 

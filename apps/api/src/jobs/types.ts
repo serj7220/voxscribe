@@ -1,4 +1,5 @@
 import type {
+  ApiErrorCode,
   JobProgress,
   JobSnapshot,
   JobStatus,
@@ -6,6 +7,8 @@ import type {
   SummaryResponse,
   TranscribeOptions,
   TranscribeResponse,
+  UploadExtraction,
+  UserId,
 } from '@voxscribe/shared';
 
 import type { JobBudget } from '../budget/quota';
@@ -33,7 +36,10 @@ export interface JobInput {
   tempDir: string;
   file: UploadedFile;
   options: TranscribeOptions;
-  ownerId?: string;
+  /** Optional so the runner can be tested on its own; always set by `POST /api/jobs`. */
+  owner?: JobOwner;
+  /** What the browser says it did with the file (statistics only — it can't be checked). */
+  extraction?: UploadExtraction;
   /**
    * The owner's daily minutes; the pipeline reserves the recording's length before transcribing.
    * Always set by `POST /api/jobs`; optional so the runner can be tested on its own.
@@ -42,12 +48,56 @@ export interface JobInput {
   requestId?: string;
 }
 
+/** Who created the job: the id owns it, the email is the key of the quota and the audit log. */
+export interface JobOwner {
+  id: UserId;
+  /** Verified, lowercase. */
+  email: string;
+}
+
+/** What the pipeline learned about the audio before the first paid call. */
+export interface PreparedAudioFacts {
+  /** `undefined` without ffmpeg (the length is then estimated for the quota). */
+  durationSec: number | undefined;
+  /** True if the server extracted the audio (the fallback path). */
+  extracted: boolean;
+}
+
 /** How a running job reports back; the runner turns the calls into `JobEvent`s. */
 export interface JobContext {
   /** Aborted when the job is cancelled. */
   signal: AbortSignal;
   onStage: (stage: RunningJobStage) => void;
   onProgress: (progress: JobProgress) => void;
+  /** Once the audio is ready — so a job that fails later still reports its length. */
+  onPrepared: (facts: PreparedAudioFacts) => void;
+}
+
+/** Minutes a job reserved from its owner's quota, as the runner saw them go. */
+export interface JobBilling {
+  reservedSec: number;
+  /** When the first reservation was made (epoch ms); absent if nothing was reserved. */
+  reservedAt?: number;
+  /** The reservation was given back: the job ended before the first paid call. */
+  released: boolean;
+}
+
+/** Everything about a finished job the audit record is built from (`audit/record-job.ts`). */
+export interface FinishedJob {
+  id: string;
+  input: JobInput;
+  status: 'completed' | 'failed' | 'cancelled';
+  /** `failed` — the job's error; `cancelled` — `JOB_CANCELLED`. */
+  errorCode?: ApiErrorCode;
+  /** Only when completed. */
+  output?: JobOutput;
+  /** Absent when the job ended before its audio was ready. */
+  prepared?: PreparedAudioFacts;
+  billing: JobBilling;
+  /** From the start of the processing; 0 for a job that never left the queue. */
+  processingMs: number;
+  /** Epoch ms. */
+  finishedAt: number;
 }
 
 /** Log-only details of a finished job — never part of the API response. */

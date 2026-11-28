@@ -108,7 +108,10 @@ export const JobAuditRecordSchema = z
     processingMs: count,
     status: AuditStatusSchema,
     errorCode: ApiErrorCodeSchema.optional(),
-    /** The reservation was given back (the job ended before the first transcription call). */
+    /**
+     * No minutes kept: none were reserved (the job ended before its length was checked against
+     * the quota), or they were given back (it ended before the first transcription call).
+     */
     refunded: z.boolean(),
   })
   .superRefine((record, ctx) => {

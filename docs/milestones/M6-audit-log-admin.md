@@ -209,3 +209,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
 
 - M7: `/privacy` page must describe the audit log (what is stored, retention, who can see it).
 - Backup project: add the `voxscribe_data` volume path to restic.
+- Phase 2: a translation that fails after some chunks has paid for them, but only a completed job
+  knows its tokens — the record has no `tokens` then, and the cost estimate misses those chunks.
+  Could be fixed by reporting partial usage from the translation step (not urgent).
+- Phase 2: the price table (`apps/api/src/pricing/pricing.ts`) is updated by hand; the admin page
+  could show its `asOf` date next to the costs (Phase 6) so a stale table is visible.
+- Phase 2: `billedMin` is rounded to 0.001 min (0.06 s); the quota rebuilt from it in Phase 3 may
+  differ from the in-memory one by a fraction of a second per job — harmless.
