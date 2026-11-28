@@ -128,6 +128,30 @@ export const JobEventSchema = z.discriminatedUnion('type', [
 
 export type JobEvent = z.infer<typeof JobEventSchema>;
 
+/**
+ * Where the audio that was transcribed came from:
+ * - `browser` — extracted from a video by ffmpeg.wasm before the upload;
+ * - `server` — extracted by the server's ffmpeg (the fallback path);
+ * - `none` — the upload was audio and went to the provider as it was (or was only split).
+ */
+export const EXTRACTION_PATHS = ['browser', 'server', 'none'] as const;
+
+export const ExtractionPathSchema = z.enum(EXTRACTION_PATHS);
+
+export type ExtractionPath = z.infer<typeof ExtractionPathSchema>;
+
+/**
+ * Multipart fields of `POST /api/jobs` besides the file and the `TranscribeOptions`. Only the
+ * browser knows whether it extracted the audio, so it says so; the server can't verify it and
+ * uses it for the audit log's statistics only, never for a decision.
+ */
+export const JobUploadFieldsSchema = z.object({
+  extraction: ExtractionPathSchema.exclude(['server']).default('none'),
+});
+
+export type JobUploadFieldsInput = z.input<typeof JobUploadFieldsSchema>;
+export type JobUploadFields = z.output<typeof JobUploadFieldsSchema>;
+
 /** Response of `POST /api/jobs` (HTTP 202): the job runs in the background. */
 export const CreateJobResponseSchema = z.object({ jobId: JobIdSchema });
 
