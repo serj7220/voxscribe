@@ -6,6 +6,7 @@ import {
   JobEventSchema,
   type JobSnapshot,
   JobSnapshotSchema,
+  JobUploadFieldsSchema,
 } from './job';
 import type { TranscribeResponse } from './transcribe';
 
@@ -158,5 +159,21 @@ describe('CreateJobResponseSchema', () => {
 
   it('rejects a body without a job id', () => {
     expect(CreateJobResponseSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('JobUploadFieldsSchema', () => {
+  it('defaults to an upload the browser did not extract', () => {
+    expect(JobUploadFieldsSchema.parse({})).toEqual({ extraction: 'none' });
+  });
+
+  it('accepts a browser extraction', () => {
+    expect(JobUploadFieldsSchema.parse({ extraction: 'browser' })).toEqual({
+      extraction: 'browser',
+    });
+  });
+
+  it('rejects `server` — only the server itself can say that', () => {
+    expect(JobUploadFieldsSchema.safeParse({ extraction: 'server' }).success).toBe(false);
   });
 });
