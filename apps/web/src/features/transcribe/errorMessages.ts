@@ -73,7 +73,7 @@ const messages: Record<ApiRequestErrorCode, string> = {
   UNAUTHENTICATED: 'Your session has expired. Please sign in again.',
   NOT_ALLOWED: 'Your account does not have access to VoxScribe.',
   ACCESS_MANAGED_IN_CONFIG:
-    'This email is allowed in the server configuration and can only be removed there.',
+    'This email is managed in the server configuration and can only be changed there.',
   CSRF_REJECTED: 'The request was blocked for security reasons. Reload the page and try again.',
   // The default; `getMessageForCode` names the local reset time when it is known.
   QUOTA_EXCEEDED: getQuotaExceededMessage(undefined),

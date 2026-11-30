@@ -1,7 +1,7 @@
 import type { User } from '@voxscribe/shared';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 
-import { type AccessLists, resolveAccess } from '../auth/access';
+import type { AccessControl } from '../auth/access';
 import type { Sessions } from '../auth/session';
 import { HttpError } from '../lib/http-error';
 
@@ -19,15 +19,16 @@ declare global {
 /**
  * Reads the session cookie into `req.user`. Never rejects: the `require*` guards do that.
  *
- * Role and access are recomputed from the current lists on every request instead of trusting
- * what the cookie was issued with: removing someone from `ALLOWED_EMAILS` (and restarting) locks
- * them out at once, not when their session expires days later. Cheap — a few array lookups.
+ * Role and access are recomputed on every request instead of trusting what the cookie was issued
+ * with: an email revoked on the admin page (or removed from `ALLOWED_EMAILS`) is locked out on
+ * its next request, not when its session expires days later; one added there gets in without
+ * signing in again. Cheap — a few lookups in memory.
  */
-export function loadUser(sessions: Sessions, access: AccessLists): RequestHandler {
+export function loadUser(sessions: Sessions, access: AccessControl): RequestHandler {
   return async (req, res, next) => {
     const user = await sessions.read(req, res, req.log);
     if (user) {
-      req.user = { ...user, ...resolveAccess(user.email, access) };
+      req.user = { ...user, ...access.resolve(user.email) };
     }
     next();
   };
@@ -64,3 +65,11 @@ export const requireAdmin: RequestHandler = (req, _res, next) => {
   }
   next();
 };
+
+/** For a route behind `requireAuth`, `requireAllowed` or `requireAdmin`: only narrows the type. */
+export function signedInUser(req: Request): User {
+  if (!req.user) {
+    throw new Error('A guarded route ran without its auth guard');
+  }
+  return req.user;
+}

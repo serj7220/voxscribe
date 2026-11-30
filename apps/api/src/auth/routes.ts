@@ -12,7 +12,7 @@ import { type Request, type Response, Router } from 'express';
 import * as client from 'openid-client';
 
 import type { QuotaTracker } from '../budget/quota';
-import { type AccessLists, resolveAccess } from './access';
+import type { AccessControl } from './access';
 import type { AuthProvider, Identity } from './providers';
 import { safeReturnTo } from './return-to';
 import type { Sessions } from './session';
@@ -35,7 +35,7 @@ export interface AuthRouterOptions {
   providers: readonly AuthProvider[];
   sessions: Sessions;
   transactions: LoginTransactions;
-  access: AccessLists;
+  access: AccessControl;
   /** `APP_ORIGIN`: the callback URL is rebuilt from it, never from the `Host` header. */
   appOrigin: string;
   /** Lists the dev login among the providers (`AUTH_MODE=dev`). */
@@ -166,7 +166,7 @@ export function createAuthRouter({
       email,
       name: identity.name,
       ...(identity.avatarUrl !== undefined && { avatarUrl: identity.avatarUrl }),
-      ...resolveAccess(email, access),
+      ...access.resolve(email),
     });
     await sessions.start(req, res, user, identity.sessionId);
     req.log.info(

@@ -1,4 +1,8 @@
+import path from 'node:path';
+
 import packageJson from '../package.json' with { type: 'json' };
+import { createAccessManager } from './access/access-manager';
+import { createFileAccessStore } from './access/access-store';
 import { createApp } from './app';
 import { createAuditLog } from './audit/audit-log';
 import { createFileAuditSink } from './audit/audit-sink';
@@ -50,6 +54,16 @@ const audit = createAuditLog({
 });
 // Before the server listens: no request may see a quota without today's usage.
 const restoredUsage = await restoreQuotaUsage({ dir: env.AUDIT_DIR, logger });
+// Fails the start-up on a broken access.json: starting without it would lock out everyone it lists.
+const access = createAccessManager({
+  lists: {
+    allowedEmails: env.ALLOWED_EMAILS,
+    allowedEmailDomains: env.ALLOWED_EMAIL_DOMAINS,
+    adminEmails: env.ADMIN_EMAILS,
+  },
+  store: await createFileAccessStore({ file: path.join(env.DATA_DIR, 'access.json') }),
+  audit,
+});
 const stopRetention = scheduleAuditRetention({
   dir: env.AUDIT_DIR,
   retentionMonths: env.AUDIT_RETENTION_MONTHS,
@@ -91,11 +105,7 @@ const app = createApp({
     transactions: createLoginTransactions({ secret: env.SESSION_SECRET, secure: secureCookies }),
     providers: authProviders,
     mode: env.AUTH_MODE,
-    access: {
-      allowedEmails: env.ALLOWED_EMAILS,
-      allowedEmailDomains: env.ALLOWED_EMAIL_DOMAINS,
-      adminEmails: env.ADMIN_EMAILS,
-    },
+    access,
   },
   jobs,
   quota: createQuotaTracker({

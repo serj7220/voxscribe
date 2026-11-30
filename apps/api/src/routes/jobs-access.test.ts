@@ -17,6 +17,7 @@ import type { QuotaOptions } from '../budget/quota';
 import type { Jobs, JobsOptions } from '../jobs';
 import {
   ADA,
+  createTestAccess,
   createTestAuth,
   createTestQuota,
   EVE,
@@ -69,11 +70,11 @@ function createTestApp(options: TestAppOptions = {}) {
     logger: pino({ level: 'silent' }),
     version: 'test',
     auth: createTestAuth({
-      access: {
+      access: createTestAccess({
         allowedEmails: ['ada@example.com', 'grace@example.com'],
         allowedEmailDomains: [],
         adminEmails: [],
-      },
+      }),
     }),
     jobs,
     quota: createTestQuota(options.quota),

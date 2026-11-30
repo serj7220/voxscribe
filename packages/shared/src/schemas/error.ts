@@ -45,8 +45,8 @@ export const API_ERROR_CODES = [
   /** Signed in, but not on the allowlist — or not an admin for an admin route (HTTP 403). */
   'NOT_ALLOWED',
   /**
-   * The email is on the allowlist through the server's config (`ALLOWED_EMAILS`), not the admin
-   * page, so the admin page can't remove it (HTTP 409).
+   * The email is managed in the server's config (`ALLOWED_EMAILS` or `ADMIN_EMAILS`), so the admin
+   * page can neither add nor remove it (HTTP 409).
    */
   'ACCESS_MANAGED_IN_CONFIG',
   /** A state-changing request came from another origin (HTTP 403). */

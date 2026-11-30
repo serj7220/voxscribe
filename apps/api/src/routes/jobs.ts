@@ -23,7 +23,7 @@ import { toErrorResponse } from '../lib/error-response';
 import { HttpError } from '../lib/http-error';
 import { parseRequest } from '../lib/validation';
 import { createTempDir, removeTempDir } from '../media/temp-files';
-import { requireAllowed } from '../middleware/auth';
+import { requireAllowed, signedInUser } from '../middleware/auth';
 import { getRequestId } from '../middleware/request-id';
 
 /** Fixed name of the upload in the job's temp dir: the original name never reaches ffmpeg or the log. */
@@ -258,14 +258,6 @@ function findJob(store: JobStore, id: string | undefined, user: User): Job {
     throw jobNotFoundError();
   }
   return job;
-}
-
-/** `requireAllowed` ran on every jobs route; this only narrows the type. */
-function signedInUser(req: Request): User {
-  if (!req.user) {
-    throw new Error('A jobs route ran without requireAllowed');
-  }
-  return req.user;
 }
 
 /**
