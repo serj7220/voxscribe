@@ -240,6 +240,14 @@ describe('QuotaTracker', () => {
       expect(tracker.quotaOf(GRACE)).toMatchObject({ usedTodayMin: 0, remainingTodayMin: 5 });
     });
 
+    it('reports the global usage for the admin page, admins and reservations included', () => {
+      const { tracker } = createTracker({ seed });
+
+      tracker.forUser(GRACE).reserve(2.5 * MIN);
+
+      expect(tracker.globalUsage()).toEqual({ limitMin: 50, usedMin: 47.5 });
+    });
+
     it('ignores a seed of another day', () => {
       const { tracker } = createTracker({ seed: { ...seed, day: '2026-10-27' } });
 

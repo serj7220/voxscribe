@@ -3,8 +3,10 @@ import path from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import { createAccessManager } from './access/access-manager';
 import { createFileAccessStore } from './access/access-store';
+import { createAdminStats } from './admin/admin-stats';
 import { createApp } from './app';
 import { createAuditLog } from './audit/audit-log';
+import { createAuditReader } from './audit/audit-reader';
 import { createFileAuditSink } from './audit/audit-sink';
 import { restoreQuotaUsage } from './audit/restore-usage';
 import { scheduleAuditRetention } from './audit/retention';
@@ -53,7 +55,17 @@ const audit = createAuditLog({
   logger,
 });
 // Before the server listens: no request may see a quota without today's usage.
-const restoredUsage = await restoreQuotaUsage({ dir: env.AUDIT_DIR, logger });
+const auditReader = createAuditReader({ dir: env.AUDIT_DIR });
+const restoredUsage = await restoreQuotaUsage({
+  dir: env.AUDIT_DIR,
+  reader: auditReader,
+  logger,
+});
+const quota = createQuotaTracker({
+  dailyMinutesPerUser: env.DAILY_MINUTES_PER_USER,
+  globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
+  seed: restoredUsage.seed,
+});
 // Fails the start-up on a broken access.json: starting without it would lock out everyone it lists.
 const access = createAccessManager({
   lists: {
@@ -108,11 +120,8 @@ const app = createApp({
     access,
   },
   jobs,
-  quota: createQuotaTracker({
-    dailyMinutesPerUser: env.DAILY_MINUTES_PER_USER,
-    globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
-    seed: restoredUsage.seed,
-  }),
+  quota,
+  adminStats: createAdminStats({ reader: auditReader, audit, quota }),
   trustProxy: env.TRUST_PROXY,
   maxMediaDurationSec: env.MAX_MEDIA_DURATION_SEC,
   tempDir: env.TEMP_DIR,

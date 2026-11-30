@@ -5,6 +5,8 @@ import { pinoHttp } from 'pino-http';
 
 import type { AccessManager } from './access/access-manager';
 import { createAccessRouter } from './access/routes';
+import type { AdminStats } from './admin/admin-stats';
+import { createAdminRouter } from './admin/routes';
 import { createDevLoginRouter } from './auth/dev-login';
 import type { AuthProvider } from './auth/providers';
 import { createAuthRouter } from './auth/routes';
@@ -49,6 +51,11 @@ export interface AppOptions {
   jobs: Jobs;
   /** Daily minutes per user and for everyone (`createQuotaTracker`). */
   quota: QuotaTracker;
+  /**
+   * The admin page's numbers (`createAdminStats`); without them the admin read routes aren't
+   * mounted — only tests leave them out.
+   */
+  adminStats?: AdminStats;
   /** Defaults to `DEFAULT_RATE_LIMITS`; tests lower them to reach a 429. */
   rateLimits?: RateLimitsOptions;
   /**
@@ -80,6 +87,7 @@ export function createApp({
   auth,
   jobs,
   quota,
+  adminStats,
   rateLimits,
   trustProxy = false,
   maxMediaDurationSec = MAX_MEDIA_DURATION_SEC,
@@ -135,6 +143,9 @@ export function createApp({
     app.use('/api', createDevLoginRouter({ sessions: auth.sessions, access: auth.access }));
   }
   app.use('/api', createAccessRouter({ access: auth.access }));
+  if (adminStats) {
+    app.use('/api', createAdminRouter({ stats: adminStats }));
+  }
   app.use(
     '/api',
     createJobsRouter({
