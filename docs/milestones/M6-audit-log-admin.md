@@ -40,6 +40,13 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - The audit writer is our own `FileAuditSink`, not pino (a monthly file plus strict validation before each write).
 - CLAUDE.md stays local (gitignored); its M6 lines are not committed.
 
+## Agreed changes (2026-11-30, Phase 3)
+
+- **Only the current month's file is read** — not the previous one on the 1st: a record is filed by its `ts`,
+  and `ts` is never earlier than `billedAt`, so a record charged today can't be in an earlier file.
+- **An audit file that exists but can't be read stops the start-up** (a missing file = zero usage): budget
+  protection over availability, like the sink's directory check in Phase 2.
+
 ---
 
 ## Phase 1 — Shared contract (`@voxscribe/shared`)
@@ -216,3 +223,6 @@ _(Claude Code: add ideas here instead of implementing them.)_
   could show its `asOf` date next to the costs (Phase 6) so a stale table is visible.
 - Phase 2: `billedMin` is rounded to 0.001 min (0.06 s); the quota rebuilt from it in Phase 3 may
   differ from the in-memory one by a fraction of a second per job — harmless.
+- Phase 3: a job whose record was never written (a failed audit write, a process killed before the job
+  ended) isn't restored after a restart. A deploy drains and flushes first; an OOM kill would lose the
+  minutes of the jobs in flight — acceptable, noted in ADR-0008.

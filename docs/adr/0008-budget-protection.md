@@ -1,6 +1,7 @@
 # 0008. Budget protection: allowlist, audio-minute quotas, a global cap and rate limits
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by M6 — today's usage is rebuilt from the audit log on start
+  (see the addendum below). The quotas, the global cap and the rate limits stand.
 - **Date:** 2026-11-06
 
 ## Context
@@ -67,11 +68,32 @@ Layers, each one before any upstream call:
   the LLM calls of those jobs, whatever happens with the allowlist or a session.
 - **Positive:** the user sees their minutes in the header and gets a clear message (with the reset
   time in their own time zone) instead of a failed upload.
-- **Negative:** **a restart forgets today's usage** — a deploy hands everyone their full quota
-  again. M6 rebuilds it from the audit log on startup.
+- **Negative (until M6):** a restart forgot today's usage — a deploy handed everyone their full
+  quota again. Since M6 it is rebuilt from the audit log (see the addendum).
 - **Negative:** `POST /api/jobs/:id/summary` (one Claude call on a finished job) has auth and
   ownership checks but no quota of its own. Fine for a single user; to decide later.
 - **Negative:** the global cap applies to admins — the owner can lock themselves out for the rest
   of the day. Intentional: it is the budget's ceiling.
 - **Follow-ups:** `TRUST_PROXY` for Caddy + Cloudflare (M5); rebuild usage from the audit log and
   an admin view of it (M6).
+
+## Addendum (2026-11-30): usage survives restarts (M6)
+
+M6 writes one `job` record per finished job to an append-only JSONL audit log on a persistent
+volume (spec `docs/milestones/M6-audit-log-admin.md`). On start, before the server listens, the
+API reads this month's file line by line and seeds the quota tracker with today's minutes per email.
+
+- **Counted by the UTC day of `billedAt`** (when the minutes were reserved), not of `ts` (when the
+  job ended): a job reserved before midnight belongs to yesterday, exactly as the tracker charged
+  it. Refunded jobs carry no minutes; summary and access records don't touch the quota.
+- **Only this month's file** is read: a record is filed by its `ts`, which is never earlier than
+  its `billedAt`.
+- **A malformed line is skipped and counted**, never logged (it may hold an email); the count goes
+  to the admin summary. **A file that exists but can't be read stops the start-up**: a server that
+  silently hands everyone their full quota again is worse than a failed deploy, which the smoke
+  check catches and a rollback undoes.
+- **Known gap:** a job without a record isn't restored — a failed audit write, or a process killed
+  before the job ended (OOM, the forced exit after the drain). A deploy drains the jobs and
+  flushes their records first, so the normal path loses nothing.
+- **The minutes are restored from `billedMin`**, rounded to 0.001 min — at most a fraction of a
+  second per job away from what the tracker held in memory.

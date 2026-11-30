@@ -219,4 +219,39 @@ describe('QuotaTracker', () => {
       tracker.assertAvailable(ROOT);
     }).not.toThrow();
   });
+
+  describe('seed (usage restored on start)', () => {
+    const seed = {
+      day: '2026-10-28',
+      perUserSec: new Map([
+        [ADA.email, 30 * MIN],
+        [ROOT.email, 15 * MIN],
+      ]),
+    };
+
+    it("counts today's restored usage per user and against the global cap", () => {
+      const { tracker } = createTracker({ seed });
+
+      expect(tracker.quotaOf(ADA)).toMatchObject({ usedTodayMin: 30, remainingTodayMin: 0 });
+      expect(() => {
+        tracker.assertAvailable(ADA);
+      }).toThrow(expect.objectContaining(quotaError));
+      // 45 of the 50 global minutes are gone: an untouched user has 5 left.
+      expect(tracker.quotaOf(GRACE)).toMatchObject({ usedTodayMin: 0, remainingTodayMin: 5 });
+    });
+
+    it('ignores a seed of another day', () => {
+      const { tracker } = createTracker({ seed: { ...seed, day: '2026-10-27' } });
+
+      expect(tracker.quotaOf(ADA)).toMatchObject({ usedTodayMin: 0, remainingTodayMin: 30 });
+    });
+
+    it('drops the restored usage at midnight like any other', () => {
+      const { tracker, clock } = createTracker({ seed });
+
+      clock.advance(60);
+
+      expect(tracker.quotaOf(ADA)).toMatchObject({ usedTodayMin: 0, remainingTodayMin: 30 });
+    });
+  });
 });
