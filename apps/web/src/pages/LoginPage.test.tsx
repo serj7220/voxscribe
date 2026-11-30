@@ -29,12 +29,7 @@ function renderLogin(path: string) {
   return { location: () => `${router.state.location.pathname}${router.state.location.search}` };
 }
 
-/**
- * 3 s instead of RTL's 1 s: the file's first render pays for loading the router and the page,
- * which takes longer than a second when the whole suite runs at once.
- */
-const link = (name: string) =>
-  screen.findByRole<HTMLAnchorElement>('link', { name }, { timeout: 3000 });
+const link = (name: string) => screen.findByRole<HTMLAnchorElement>('link', { name });
 
 beforeEach(() => {
   installNetworkFakes();

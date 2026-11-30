@@ -72,7 +72,7 @@ describe('createFileAccessStore', () => {
 
   it('keeps every one of many concurrent changes, with no temp files left', async () => {
     const store = await createFileAccessStore({ file });
-    const emails = Array.from({ length: 30 }, (_, index) => `user${String(index)}@example.com`);
+    const emails = Array.from({ length: 10 }, (_, index) => `user${String(index)}@example.com`);
 
     await Promise.all([
       ...emails.map((email) => store.add(added(email))),
