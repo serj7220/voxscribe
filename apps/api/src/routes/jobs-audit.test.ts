@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
+  ApiErrorSchema,
   CreateJobResponseSchema,
   type JobAuditRecord,
   type JobStatus,
+  MeResponseSchema,
   type SummaryAuditRecord,
 } from '@voxscribe/shared';
 import { pino } from 'pino';
@@ -14,7 +16,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { createApp } from '../app';
 import { type AuditLog, createAuditLog } from '../audit/audit-log';
-import { type AuditSink, createMemoryAuditSink } from '../audit/audit-sink';
+import { type AuditSink, createFileAuditSink, createMemoryAuditSink } from '../audit/audit-sink';
+import { restoreQuotaUsage } from '../audit/restore-usage';
 import type { QuotaOptions } from '../budget/quota';
 import type { Jobs, JobsOptions } from '../jobs';
 import { createFakeLlmProvider } from '../providers/llm/fake';
@@ -331,3 +334,46 @@ describe('summary audit records', () => {
     expect(summaryRecords()[0]).not.toHaveProperty('tokens');
   });
 });
+
+describe('quota after a restart', () => {
+  it('restores the minutes from the audit log: the same usage, the same 429', async () => {
+    // 72 000 bytes at 48 kbps = 12 s = the whole daily limit of 0.2 min.
+    const quota = { dailyMinutesPerUser: 0.2 };
+    const auditDir = path.join(baseDir, 'audit');
+    const before = createTestApp(
+      {},
+      { auditSink: await createFileAuditSink({ dir: auditDir }), quota },
+    );
+    const response = await request(before)
+      .post('/api/jobs')
+      .set('Origin', TEST_APP_ORIGIN)
+      .set('Cookie', adaCookie)
+      .attach('file', Buffer.alloc(72_000), MP3)
+      .expect(202);
+    await finished(CreateJobResponseSchema.parse(response.body).jobId, 'completed');
+    const usageBefore = await usedToday(before);
+    jobs.store.dispose();
+
+    const { seed } = await restoreQuotaUsage({
+      dir: auditDir,
+      logger: pino({ level: 'silent' }),
+      now: () => NOW,
+    });
+    const after = createTestApp({}, { quota: { ...quota, seed } });
+
+    expect(usageBefore).toMatchObject({ usedTodayMin: 0.2, remainingTodayMin: 0 });
+    expect(await usedToday(after)).toEqual(usageBefore);
+    const refused = await request(after)
+      .post('/api/jobs')
+      .set('Origin', TEST_APP_ORIGIN)
+      .set('Cookie', adaCookie)
+      .attach('file', Buffer.from('x'), MP3)
+      .expect(429);
+    expect(ApiErrorSchema.parse(refused.body).error.code).toBe('QUOTA_EXCEEDED');
+  });
+});
+
+async function usedToday(app: App) {
+  const response = await request(app).get('/api/me').set('Cookie', adaCookie).expect(200);
+  return MeResponseSchema.parse(response.body).quota;
+}

@@ -9,6 +9,16 @@ export interface QuotaOptions {
   globalDailyMinutes: number;
   /** Tests move the clock across midnight. */
   now?: () => number;
+  /** Today's usage before this process started, rebuilt from the audit log. */
+  seed?: QuotaSeed;
+}
+
+/** Usage of one UTC day, as restored on start (`restoreQuotaUsage`). */
+export interface QuotaSeed {
+  /** `YYYY-MM-DD` in UTC; a seed for any other day is ignored. */
+  day: string;
+  /** Seconds per email, admins included — they count against the global cap. */
+  perUserSec: ReadonlyMap<string, number>;
 }
 
 /**
@@ -46,7 +56,7 @@ interface DayUsage {
   totalSec: number;
 }
 
-const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const nextUtcMidnight = (ms: number) => {
   const date = new Date(ms);
@@ -63,7 +73,8 @@ const floorMin = (sec: number) => Math.floor(sec / 6) / 10;
 
 /**
  * Daily budget in minutes of audio — what transcription is billed by. In memory, keyed by the
- * user's email (see `QuotaUser`) and UTC day; a restart forgets today's usage (M6 rebuilds it from the audit log).
+ * user's email (see `QuotaUser`) and UTC day; after a restart today's usage comes back from the
+ * audit log as `seed`.
  *
  * Reserved minutes count as used at once, so two jobs started together can't both squeeze
  * through the last few minutes.
@@ -72,10 +83,18 @@ export function createQuotaTracker({
   dailyMinutesPerUser,
   globalDailyMinutes,
   now = Date.now,
+  seed,
 }: QuotaOptions): QuotaTracker {
   const userLimitSec = dailyMinutesPerUser * 60;
   const globalLimitSec = globalDailyMinutes * 60;
   let usage: DayUsage = { day: utcDay(now()), perUserSec: new Map(), totalSec: 0 };
+  // Restored just before the start; if midnight passed in between, that usage is yesterday's.
+  if (seed?.day === usage.day) {
+    for (const [email, sec] of seed.perUserSec) {
+      usage.perUserSec.set(email, sec);
+      usage.totalSec += sec;
+    }
+  }
 
   /** Today's usage; a new UTC day starts from zero. */
   const today = (): DayUsage => {

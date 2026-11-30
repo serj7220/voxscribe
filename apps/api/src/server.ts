@@ -2,6 +2,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import { createApp } from './app';
 import { createAuditLog } from './audit/audit-log';
 import { createFileAuditSink } from './audit/audit-sink';
+import { restoreQuotaUsage } from './audit/restore-usage';
 import { scheduleAuditRetention } from './audit/retention';
 import { createAuthProviders } from './auth/providers';
 import { createSessions } from './auth/session';
@@ -41,12 +42,14 @@ if (mediaTools) {
   );
 }
 
-// Fails the start-up when the data dir can't be created: a server that loses every audit record
-// (and, from Phase 3 on, the quota) must not look healthy.
+// Fails the start-up when the data dir can't be created or this month's file can't be read: a
+// server that loses every audit record, or forgets today's quota usage, must not look healthy.
 const audit = createAuditLog({
   sink: await createFileAuditSink({ dir: env.AUDIT_DIR }),
   logger,
 });
+// Before the server listens: no request may see a quota without today's usage.
+const restoredUsage = await restoreQuotaUsage({ dir: env.AUDIT_DIR, logger });
 const stopRetention = scheduleAuditRetention({
   dir: env.AUDIT_DIR,
   retentionMonths: env.AUDIT_RETENTION_MONTHS,
@@ -98,6 +101,7 @@ const app = createApp({
   quota: createQuotaTracker({
     dailyMinutesPerUser: env.DAILY_MINUTES_PER_USER,
     globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
+    seed: restoredUsage.seed,
   }),
   trustProxy: env.TRUST_PROXY,
   maxMediaDurationSec: env.MAX_MEDIA_DURATION_SEC,

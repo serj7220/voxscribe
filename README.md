@@ -207,7 +207,8 @@ Who may do what:
 - `GLOBAL_DAILY_MINUTES` caps everyone together, admins included.
 - Everyone else can sign in but sees "No access yet" with the email they used.
 
-Usage is kept in memory: a restart forgets today's minutes (M6 rebuilds them from the audit log).
+Usage is counted in memory and rebuilt from the audit log on start, so a restart or a deploy
+keeps today's minutes.
 
 ### API
 
