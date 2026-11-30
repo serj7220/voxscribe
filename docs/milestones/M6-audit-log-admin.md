@@ -57,6 +57,21 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - `POST` answers with the `AccessEntry`; `GET` sorts by email; an email both in the config and added shows once,
   as `env`. The app log says "Access changed" without the email (the audit record has it).
 
+## Agreed changes (2026-11-30, Phase 5)
+
+- **Periods are the UTC day/month of a record's `ts`** (when a job ended or a summary call was made) for every
+  total — jobs, minutes, cost, users. `globalCap.usedMin` stays the quota tracker's live number (running jobs'
+  reservations, the day of `billedAt`), so it may differ a little from `today.minutes`; the admin page says so.
+- **`/api/admin/users` lists anyone with a job or a summary call in the month**; `lastJobAt` is `null` for a user
+  with only summary calls (on a job of an earlier month). Contract change from Phase 1: `lastJobAt` nullable.
+- **`audit.malformedLines`** = invalid lines in this month's file as the reader sees it now (not a counter since
+  start): it doesn't grow with repeated reads and survives restarts.
+- New shared `AdminUsersQuerySchema` and `AdminJobsQuerySchema` (`from`/`to` = UTC dates of `ts`, inclusive;
+  `limit` default 50, max 100). The cursor is opaque: month + line of the last job — the file only grows, so new
+  jobs don't shift the pages.
+- `audit/audit-reader.ts` streams a month and caches it until the file's size or mtime changes; the start-up
+  restore (Phase 3) reads through it too. Unknown `/api/admin/*` paths are behind `requireAdmin` (403 for a user).
+
 ---
 
 ## Phase 1 — Shared contract (`@voxscribe/shared`)
@@ -241,3 +256,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Phase 4: an email added on the admin page and later put into `ALLOWED_EMAILS` stays in `access.json`
   (hidden behind the config entry); if the config drops it again, the admin entry shows up again.
   Harmless; a cleanup could drop such entries on start.
+- Phase 5: `/api/admin/jobs` without `from` reads every month still on disk (≤ `AUDIT_RETENTION_MONTHS` files,
+  each cached after the first read) — fine for a line per job; an index would only matter with far more traffic.

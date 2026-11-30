@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { JobAuditRecordSchema, LowercaseEmailSchema } from './audit';
+import { AuditStatusSchema, JobAuditRecordSchema, LowercaseEmailSchema } from './audit';
 import { UserIdSchema } from './auth';
 
 /** A UTC month, `YYYY-MM` — also the month in the audit log's file name. */
@@ -11,7 +11,7 @@ export type MonthKey = z.infer<typeof MonthKeySchema>;
 const count = z.number().int().nonnegative();
 const minutes = z.number().nonnegative();
 
-/** Usage over a period, from the audit log. */
+/** Usage over a period, from the audit log; a record counts for the UTC day/month of its `ts`. */
 const usageTotals = {
   /** Finished jobs, whatever their status. */
   jobs: count,
@@ -29,28 +29,32 @@ export const AdminSummarySchema = z.object({
   month: z.object({ month: MonthKeySchema, ...usageTotals }),
   /** The server-wide daily cap (`GLOBAL_DAILY_MINUTES`) and how much of it is used today. */
   globalCap: z.object({ limitMin: minutes, usedMin: minutes }),
-  /** Problems with the audit log since the server started. */
+  /** Problems with the audit log. */
   audit: z.object({
-    /** Records that couldn't be written — the jobs themselves finished normally. */
+    /** Records that couldn't be written since the server started — the jobs finished normally. */
     writeFailures: count,
-    /** Lines skipped when reading the log (not valid JSON or not a valid record). */
+    /** Lines in this month's file that aren't a valid record (skipped by every reader). */
     malformedLines: count,
   }),
 });
 
 export type AdminSummary = z.infer<typeof AdminSummarySchema>;
 
-/** One user's usage. Users are grouped by email, as the quota is. */
+/**
+ * One user's usage in a month (by the records' `ts`). Users are grouped by email, as the quota
+ * is; anyone with a job or a summary call in the month is listed.
+ */
 export const AdminUserUsageSchema = z.object({
   email: LowercaseEmailSchema,
-  /** Every account with this email that ran a job in the month (e.g. Google and a password). */
+  /** Every account with this email active in the month (e.g. Google and a password). */
   userIds: z.array(UserIdSchema).min(1),
   jobsToday: count,
   minToday: minutes,
   jobsMonth: count,
   minMonth: minutes,
   costMonthUsd: z.number().nonnegative(),
-  lastJobAt: z.iso.datetime(),
+  /** `null` — only summary calls this month (on a job of an earlier month). */
+  lastJobAt: z.iso.datetime().nullable(),
 });
 
 export type AdminUserUsage = z.infer<typeof AdminUserUsageSchema>;
@@ -71,6 +75,40 @@ export const AdminJobsPageSchema = z.object({
 });
 
 export type AdminJobsPage = z.infer<typeof AdminJobsPageSchema>;
+
+/** Query of `GET /api/admin/users`; without `month` — the current one. */
+export const AdminUsersQuerySchema = z.object({ month: MonthKeySchema.optional() });
+
+export type AdminUsersQuery = z.infer<typeof AdminUsersQuerySchema>;
+
+export const ADMIN_JOBS_PAGE_SIZE = 50;
+export const ADMIN_JOBS_MAX_PAGE_SIZE = 100;
+
+/**
+ * Query of `GET /api/admin/jobs`. `from` / `to` — UTC dates of the records' `ts`, both
+ * inclusive; `cursor` — `nextCursor` of the previous page, opaque.
+ */
+export const AdminJobsQuerySchema = z
+  .object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    email: z.string().trim().toLowerCase().pipe(LowercaseEmailSchema).optional(),
+    status: AuditStatusSchema.optional(),
+    cursor: z.string().min(1).max(200).optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(ADMIN_JOBS_MAX_PAGE_SIZE)
+      .default(ADMIN_JOBS_PAGE_SIZE),
+  })
+  .refine(({ from, to }) => from === undefined || to === undefined || from <= to, {
+    path: ['to'],
+    message: '`to` is before `from`.',
+  });
+
+export type AdminJobsQueryInput = z.input<typeof AdminJobsQuerySchema>;
+export type AdminJobsQuery = z.output<typeof AdminJobsQuerySchema>;
 
 export const ACCESS_SOURCES = ['env', 'admin'] as const;
 

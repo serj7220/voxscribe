@@ -233,6 +233,9 @@ keeps today's minutes.
 | `GET /api/admin/access`            | Allowed emails (config and admin-added), domains, admins — admins only              | `200 AccessList`      |
 | `POST /api/admin/access`           | `{ email }` → allow it (`200` if already added, `409` if it is in the config)       | `201 AccessEntry`     |
 | `DELETE /api/admin/access/:email`  | Revoke an admin-added email (`409` if it is in the config)                          | `204`                 |
+| `GET /api/admin/summary`           | Today and this month: jobs, minutes, estimated cost; global cap; audit log problems | `200 AdminSummary`    |
+| `GET /api/admin/users?month=`      | Usage per email in a month (default: this one), most minutes first                  | `200`                 |
+| `GET /api/admin/jobs`              | Job records, newest first; `from`, `to`, `email`, `status`, `cursor`, `limit` ≤ 100 | `200 AdminJobsPage`   |
 
 The `/api/jobs*` routes need a session of an allowed user (`401 UNAUTHENTICATED`,
 `403 NOT_ALLOWED`), and a job is visible only to its owner — anyone else gets `404`. Every

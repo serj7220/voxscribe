@@ -4,7 +4,9 @@ import {
   AccessAddRequestSchema,
   AccessListSchema,
   AdminJobsPageSchema,
+  AdminJobsQuerySchema,
   AdminSummarySchema,
+  AdminUsersQuerySchema,
   AdminUsersResponseSchema,
   MonthKeySchema,
 } from './admin';
@@ -51,6 +53,22 @@ describe('AdminUsersResponseSchema', () => {
       ],
     };
     expect(AdminUsersResponseSchema.parse(body)).toEqual(body);
+  });
+
+  it('accepts a user with only summary calls this month (no job: lastJobAt null)', () => {
+    const user = {
+      email: 'ada@example.com',
+      userIds: ['oidc:auth0|2'],
+      jobsToday: 0,
+      minToday: 0,
+      jobsMonth: 0,
+      minMonth: 0,
+      costMonthUsd: 0.01,
+      lastJobAt: null,
+    };
+    expect(AdminUsersResponseSchema.parse({ month: '2026-12', users: [user] }).users).toEqual([
+      user,
+    ]);
   });
 
   it('rejects a user without an account id', () => {
@@ -130,5 +148,52 @@ describe('AccessAddRequestSchema', () => {
     const result = AccessAddRequestSchema.safeParse({ email: 'eve at example' });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe('Enter a valid email address.');
+  });
+});
+
+describe('AdminUsersQuerySchema', () => {
+  it('takes an optional month', () => {
+    expect(AdminUsersQuerySchema.parse({})).toEqual({});
+    expect(AdminUsersQuerySchema.parse({ month: '2026-11' })).toEqual({ month: '2026-11' });
+    expect(AdminUsersQuerySchema.safeParse({ month: '2026-13' }).success).toBe(false);
+  });
+});
+
+describe('AdminJobsQuerySchema', () => {
+  it('defaults the page size and reads numbers from the query string', () => {
+    expect(AdminJobsQuerySchema.parse({})).toEqual({ limit: 50 });
+    expect(AdminJobsQuerySchema.parse({ limit: '100' })).toEqual({ limit: 100 });
+  });
+
+  it('normalises the email and keeps the filters', () => {
+    expect(
+      AdminJobsQuerySchema.parse({
+        from: '2026-11-01',
+        to: '2026-11-01',
+        email: ' Ada@Example.com ',
+        status: 'failed',
+        cursor: 'abc',
+      }),
+    ).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-01',
+      email: 'ada@example.com',
+      status: 'failed',
+      cursor: 'abc',
+      limit: 50,
+    });
+  });
+
+  it.each([
+    ['a page over 100', { limit: '101' }],
+    ['an empty page', { limit: '0' }],
+    ['a fractional page', { limit: '1.5' }],
+    ['a date that is a datetime', { from: '2026-11-01T00:00:00Z' }],
+    ['to before from', { from: '2026-11-02', to: '2026-11-01' }],
+    ['an unknown status', { status: 'running' }],
+    ['an invalid email', { email: 'nope' }],
+    ['a repeated filter', { status: ['failed', 'completed'] }],
+  ])('rejects %s', (_case, query) => {
+    expect(AdminJobsQuerySchema.safeParse(query).success).toBe(false);
   });
 });

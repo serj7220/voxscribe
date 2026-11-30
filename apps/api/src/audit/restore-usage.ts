@@ -1,45 +1,22 @@
-import { type FileHandle, open } from 'node:fs/promises';
-import path from 'node:path';
-
-import { type AuditRecord, AuditRecordSchema } from '@voxscribe/shared';
 import type { Logger } from 'pino';
 
 import { type QuotaSeed, utcDay } from '../budget/quota';
-import { auditFileName, monthOf } from './audit-sink';
+import { type AuditReader, createAuditReader } from './audit-reader';
+import { monthOf } from './audit-sink';
 
 export interface RestoreQuotaUsageOptions {
-  /** `AUDIT_DIR`. */
+  /** `AUDIT_DIR`; ignored when `reader` is given. */
   dir: string;
+  /** The app's reader, so the month parsed here is already cached for the admin page. */
+  reader?: AuditReader;
   logger: Logger;
   now?: () => number;
 }
 
 export interface RestoredQuotaUsage {
   seed: QuotaSeed;
-  /** Lines that weren't a valid record — skipped; shown on the admin page. */
+  /** Lines that weren't a valid record — skipped. */
   malformedLines: number;
-}
-
-/** A valid record, or `undefined` for a line that isn't one. */
-function parseLine(line: string): AuditRecord | undefined {
-  try {
-    const result = AuditRecordSchema.safeParse(JSON.parse(line));
-    return result.success ? result.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The file of this month, or `undefined` when nothing was written this month yet. */
-async function openIfExists(file: string): Promise<FileHandle | undefined> {
-  try {
-    return await open(file, 'r');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
 }
 
 /**
@@ -60,35 +37,21 @@ async function openIfExists(file: string): Promise<FileHandle | undefined> {
  */
 export async function restoreQuotaUsage({
   dir,
+  reader = createAuditReader({ dir }),
   logger,
   now = Date.now,
 }: RestoreQuotaUsageOptions): Promise<RestoredQuotaUsage> {
   const day = utcDay(now());
   const perUserSec = new Map<string, number>();
-  let malformedLines = 0;
 
-  const handle = await openIfExists(path.join(dir, auditFileName(monthOf(day))));
-  if (handle) {
-    try {
-      for await (const line of handle.readLines({ encoding: 'utf8' })) {
-        if (line.trim() === '') {
-          continue;
-        }
-        const record = parseLine(line);
-        if (!record) {
-          malformedLines++;
-          continue;
-        }
-        // The schema ties `billedAt` to kept minutes: a refunded job has neither.
-        if (record.type !== 'job' || record.billedAt === undefined) {
-          continue;
-        }
-        if (utcDay(Date.parse(record.billedAt)) === day) {
-          perUserSec.set(record.email, (perUserSec.get(record.email) ?? 0) + record.billedMin * 60);
-        }
-      }
-    } finally {
-      await handle.close();
+  const { entries, malformedLines } = await reader.readMonth(monthOf(day));
+  for (const { record } of entries) {
+    // The schema ties `billedAt` to kept minutes: a refunded job has neither.
+    if (record.type !== 'job' || record.billedAt === undefined) {
+      continue;
+    }
+    if (utcDay(Date.parse(record.billedAt)) === day) {
+      perUserSec.set(record.email, (perUserSec.get(record.email) ?? 0) + record.billedMin * 60);
     }
   }
 

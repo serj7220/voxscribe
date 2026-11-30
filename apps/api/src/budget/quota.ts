@@ -47,6 +47,8 @@ export interface QuotaTracker {
   forUser(user: QuotaUser): JobBudget;
   /** For `GET /api/me`. */
   quotaOf(user: QuotaUser): Quota;
+  /** For the admin page: today's global cap, running jobs' reservations included. */
+  globalUsage(): { limitMin: number; usedMin: number };
 }
 
 interface DayUsage {
@@ -170,6 +172,10 @@ export function createQuotaTracker({
         remainingTodayMin: floorMin(Math.min(personal, global)),
         resetsAt: nextUtcMidnight(now()),
       };
+    },
+
+    globalUsage() {
+      return { limitMin: globalDailyMinutes, usedMin: roundMin(today().totalSec) };
     },
   };
 }
