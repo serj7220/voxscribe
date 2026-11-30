@@ -201,9 +201,12 @@ production. `AUTH_MODE=dev` is refused when `NODE_ENV=production`.
 
 Who may do what:
 
-- **Allowed** users (`ALLOWED_EMAILS`, `ALLOWED_EMAIL_DOMAINS`) get `DAILY_MINUTES_PER_USER`
-  minutes of audio per UTC day; the header shows what's left.
-- **Admins** (`ADMIN_EMAILS`) are always allowed and have no personal limit.
+- **Allowed** users (`ALLOWED_EMAILS`, `ALLOWED_EMAIL_DOMAINS`, or added by an admin at runtime)
+  get `DAILY_MINUTES_PER_USER` minutes of audio per UTC day; the header shows what's left.
+- **Admins** (`ADMIN_EMAILS` only — never from the app) are always allowed and have no personal
+  limit. They add and remove allowed emails without a restart (`/api/admin/access`, kept in
+  `${DATA_DIR}/access.json`); access is checked on every request, so a change applies to the
+  user's next request. Emails from the config can be changed only in the config.
 - `GLOBAL_DAILY_MINUTES` caps everyone together, admins included.
 - Everyone else can sign in but sees "No access yet" with the email they used.
 
@@ -227,6 +230,9 @@ keeps today's minutes.
 | `GET /api/jobs/:id/events`         | Live events: `snapshot` first, then stages, then the result                         | `text/event-stream`   |
 | `DELETE /api/jobs/:id`             | Cancel the job (a finished job stays as it is)                                      | `204`                 |
 | `POST /api/jobs/:id/summary`       | Summarize a finished transcript or translation (no body)                            | `200 SummaryResponse` |
+| `GET /api/admin/access`            | Allowed emails (config and admin-added), domains, admins — admins only              | `200 AccessList`      |
+| `POST /api/admin/access`           | `{ email }` → allow it (`200` if already added, `409` if it is in the config)       | `201 AccessEntry`     |
+| `DELETE /api/admin/access/:email`  | Revoke an admin-added email (`409` if it is in the config)                          | `204`                 |
 
 The `/api/jobs*` routes need a session of an allowed user (`401 UNAUTHENTICATED`,
 `403 NOT_ALLOWED`), and a job is visible only to its owner — anyone else gets `404`. Every

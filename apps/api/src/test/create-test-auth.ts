@@ -1,7 +1,13 @@
 import type { User } from '@voxscribe/shared';
 import { sealData } from 'iron-session';
+import { pino } from 'pino';
 
+import { type AccessManager, createAccessManager } from '../access/access-manager';
+import { type AccessStore, createMemoryAccessStore } from '../access/access-store';
 import type { AuthOptions } from '../app';
+import { type AuditLog, createAuditLog } from '../audit/audit-log';
+import { createMemoryAuditSink } from '../audit/audit-sink';
+import type { AccessLists } from '../auth/access';
 import { createSessions, type SessionsOptions } from '../auth/session';
 import { createLoginTransactions } from '../auth/transaction';
 import { createQuotaTracker, type QuotaOptions, type QuotaTracker } from '../budget/quota';
@@ -46,9 +52,27 @@ export function createTestAuth(
     transactions: createLoginTransactions({ secret: TEST_SESSION_SECRET, secure: false }),
     providers: [],
     mode: 'dev',
-    access: { allowedEmails: ['ada@example.com'], allowedEmailDomains: [], adminEmails: [] },
+    access: createTestAccess(),
     ...options,
   };
+}
+
+/** The default test allowlist: only Ada. */
+export const TEST_ACCESS_LISTS: AccessLists = {
+  allowedEmails: ['ada@example.com'],
+  allowedEmailDomains: [],
+  adminEmails: [],
+};
+
+/** The config's lists plus an admin page kept in memory; nothing on disk. */
+export function createTestAccess(
+  lists: AccessLists = TEST_ACCESS_LISTS,
+  {
+    store = createMemoryAccessStore(),
+    audit = createAuditLog({ sink: createMemoryAuditSink(), logger: pino({ level: 'silent' }) }),
+  }: { store?: AccessStore; audit?: AuditLog } = {},
+): AccessManager {
+  return createAccessManager({ lists, store, audit });
 }
 
 /** Plenty of minutes, so only the tests about the quota ever reach it. */

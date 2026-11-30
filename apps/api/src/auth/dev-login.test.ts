@@ -4,7 +4,12 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
 import { createApp } from '../app';
-import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import {
+  createTestAccess,
+  createTestAuth,
+  createTestQuota,
+  TEST_APP_ORIGIN,
+} from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 
 function createTestApp(auth = createTestAuth()) {
@@ -57,7 +62,11 @@ describe('POST /api/auth/dev-login', () => {
   it('makes an admin of an email in ADMIN_EMAILS', async () => {
     const app = createTestApp(
       createTestAuth({
-        access: { allowedEmails: [], allowedEmailDomains: [], adminEmails: ['root@example.com'] },
+        access: createTestAccess({
+          allowedEmails: [],
+          allowedEmailDomains: [],
+          adminEmails: ['root@example.com'],
+        }),
       }),
     );
 

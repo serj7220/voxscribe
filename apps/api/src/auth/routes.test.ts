@@ -10,7 +10,12 @@ import { describe, expect, it } from 'vitest';
 
 import { type AuthOptions, createApp } from '../app';
 import { createLogger } from '../lib/logger';
-import { createTestAuth, createTestQuota, TEST_APP_ORIGIN } from '../test/create-test-auth';
+import {
+  createTestAccess,
+  createTestAuth,
+  createTestQuota,
+  TEST_APP_ORIGIN,
+} from '../test/create-test-auth';
 import { createTestJobs } from '../test/create-test-jobs';
 import type { AuthProvider, ExternalProviderId, Identity } from './providers';
 import { MissingClaimError } from './providers/oidc';
@@ -316,7 +321,12 @@ describe('GET /api/auth/callback/:provider', () => {
     ['an admin', { adminEmails: ['ada@example.com'] }, { role: 'admin', allowed: true }],
     ['someone not on the lists', {}, { role: 'user', allowed: false }],
   ])('signs in %s', async (_case, lists, expected) => {
-    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [], ...lists };
+    const access = createTestAccess({
+      allowedEmails: [],
+      allowedEmailDomains: [],
+      adminEmails: [],
+      ...lists,
+    });
     const { app } = createTestApp({ access });
 
     const { response, session } = await signIn(app, '?returnTo=%2Fjobs');
@@ -441,7 +451,12 @@ describe('GET /api/me', () => {
       { dailyLimitMin: null },
     ],
   ])('includes today’s minutes for %s', async (_case, lists, expected) => {
-    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [], ...lists };
+    const access = createTestAccess({
+      allowedEmails: [],
+      allowedEmailDomains: [],
+      adminEmails: [],
+      ...lists,
+    });
     const { app } = createTestApp({ access });
     const { session } = await signIn(app);
 
@@ -449,7 +464,11 @@ describe('GET /api/me', () => {
   });
 
   it('includes no minutes for a user who is not allowed', async () => {
-    const access = { allowedEmails: [], allowedEmailDomains: [], adminEmails: [] };
+    const access = createTestAccess({
+      allowedEmails: [],
+      allowedEmailDomains: [],
+      adminEmails: [],
+    });
     const { app } = createTestApp({ access });
     const { session } = await signIn(app);
 
@@ -461,7 +480,7 @@ describe('GET /api/me', () => {
     const { session } = await signIn(before);
     // Same secret, Ada removed from the list — as after a config change and a restart.
     const { app: after } = createTestApp({
-      access: { allowedEmails: [], allowedEmailDomains: [], adminEmails: [] },
+      access: createTestAccess({ allowedEmails: [], allowedEmailDomains: [], adminEmails: [] }),
     });
 
     expect((await me(before, session)).user?.allowed).toBe(true);

@@ -8,12 +8,12 @@ import { Router } from 'express';
 
 import { jsonBody } from '../lib/json-body';
 import { parseRequest } from '../lib/validation';
-import { type AccessLists, resolveAccess } from './access';
+import type { AccessControl } from './access';
 import type { Sessions } from './session';
 
 export interface DevLoginRouterOptions {
   sessions: Sessions;
-  access: AccessLists;
+  access: AccessControl;
 }
 
 /**
@@ -34,7 +34,7 @@ export function createDevLoginRouter({ sessions, access }: DevLoginRouterOptions
       provider: 'dev',
       email: normalized,
       name,
-      ...resolveAccess(normalized, access),
+      ...access.resolve(normalized),
     });
 
     await sessions.start(req, res, user);

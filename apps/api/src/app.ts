@@ -3,7 +3,8 @@ import express, { type Express, type Request, type Response } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
-import type { AccessLists } from './auth/access';
+import type { AccessManager } from './access/access-manager';
+import { createAccessRouter } from './access/routes';
 import { createDevLoginRouter } from './auth/dev-login';
 import type { AuthProvider } from './auth/providers';
 import { createAuthRouter } from './auth/routes';
@@ -31,7 +32,8 @@ export interface AuthOptions {
   providers: readonly AuthProvider[];
   /** `dev` mounts `POST /api/auth/dev-login`; the env schema refuses it in production. */
   mode: 'oidc' | 'dev';
-  access: AccessLists;
+  /** The allowlist: the config plus the admin page (`createAccessManager`). */
+  access: AccessManager;
 }
 
 export interface AppOptions {
@@ -132,6 +134,7 @@ export function createApp({
   if (auth.mode === 'dev') {
     app.use('/api', createDevLoginRouter({ sessions: auth.sessions, access: auth.access }));
   }
+  app.use('/api', createAccessRouter({ access: auth.access }));
   app.use(
     '/api',
     createJobsRouter({

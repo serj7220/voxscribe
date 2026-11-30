@@ -47,6 +47,16 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - **An audit file that exists but can't be read stops the start-up** (a missing file = zero usage): budget
   protection over availability, like the sink's directory check in Phase 2.
 
+## Agreed changes (2026-11-30, Phase 4)
+
+- `POST /api/admin/access` with an email from `ALLOWED_EMAILS` or `ADMIN_EMAILS` → `409 ACCESS_MANAGED_IN_CONFIG`
+  (the code now covers adding too; web text made neutral). An email already added → `200` with the first entry,
+  no new audit record. `DELETE` of an email that isn't on the admin list → `204` (idempotent), no audit record.
+- A broken `access.json` (not JSON, wrong format) **stops the start-up**: it is only ever replaced whole (temp
+  file + rename), so a broken one was edited by hand; starting without it would lock out everyone it lists.
+- `POST` answers with the `AccessEntry`; `GET` sorts by email; an email both in the config and added shows once,
+  as `env`. The app log says "Access changed" without the email (the audit record has it).
+
 ---
 
 ## Phase 1 — Shared contract (`@voxscribe/shared`)
@@ -226,3 +236,8 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Phase 3: a job whose record was never written (a failed audit write, a process killed before the job
   ended) isn't restored after a restart. A deploy drains and flushes first; an OOM kill would lose the
   minutes of the jobs in flight — acceptable, noted in ADR-0008.
+- Phase 4: revoking an admin-added email that is also covered by `ALLOWED_EMAIL_DOMAINS` leaves the user
+  allowed — the admin page (Phase 6) should say so next to the domain list.
+- Phase 4: an email added on the admin page and later put into `ALLOWED_EMAILS` stays in `access.json`
+  (hidden behind the config entry); if the config drops it again, the admin entry shows up again.
+  Harmless; a cleanup could drop such entries on start.
