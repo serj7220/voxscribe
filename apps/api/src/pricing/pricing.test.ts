@@ -1,7 +1,7 @@
 import { pino } from 'pino';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createCostEstimator } from './pricing';
+import { createCostEstimator, LLM_PRICES, PRICES_AS_OF, TRANSCRIPTION_PRICES } from './pricing';
 
 function createEstimator() {
   const logger = pino({ level: 'silent' });
@@ -70,5 +70,16 @@ describe('createCostEstimator', () => {
       { kind: 'llm', model: 'claude-future-9' },
       { kind: 'transcription', model: 'whisper-9' },
     ]);
+  });
+});
+
+describe('PRICES_AS_OF', () => {
+  it('is the oldest date in the price tables', () => {
+    const dates = [...Object.values(TRANSCRIPTION_PRICES), ...Object.values(LLM_PRICES)].map(
+      ({ asOf }) => asOf,
+    );
+
+    expect(dates).toContain(PRICES_AS_OF);
+    expect(dates.every((date) => date >= PRICES_AS_OF)).toBe(true);
   });
 });

@@ -28,6 +28,7 @@ describe('AdminSummarySchema', () => {
     const summary = {
       today: { day: '2026-11-28', ...totals },
       month: { month: '2026-11', ...totals, jobs: 40, unpricedRecords: 2 },
+      pricesAsOf: '2026-11-28',
       globalCap: { limitMin: 180, usedMin: 12.5 },
       audit: { writeFailures: 0, malformedLines: 1 },
     };

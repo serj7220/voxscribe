@@ -1,0 +1,72 @@
+import { useAdminUsersQuery } from '../../api/admin';
+import { formatDateTime, formatMinutes, formatUsd, getAdminErrorMessage } from './format';
+import { tdClass, thClass } from './table';
+
+/** This month's usage per email, most minutes first (the server's order). */
+export function UsersTable() {
+  const users = useAdminUsersQuery();
+
+  return (
+    <section aria-labelledby="admin-users" className="flex flex-col gap-4">
+      <h2 id="admin-users" className="text-xl font-semibold">
+        Users
+      </h2>
+      {users.isError ? (
+        <p role="alert" className="text-sm text-red-600">
+          {getAdminErrorMessage(users.error)}
+        </p>
+      ) : !users.data ? (
+        <p role="status" className="text-slate-500">
+          Loading users…
+        </p>
+      ) : users.data.users.length === 0 ? (
+        <p className="text-slate-500">Nobody has used VoxScribe this month yet.</p>
+      ) : (
+        // Scrolls sideways on a phone instead of squeezing the columns.
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Usage per user in {users.data.month}</caption>
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className={thClass}>
+                  Email
+                </th>
+                <th scope="col" className={thClass}>
+                  Today
+                </th>
+                <th scope="col" className={thClass}>
+                  This month
+                </th>
+                <th scope="col" className={thClass}>
+                  Jobs (month)
+                </th>
+                <th scope="col" className={thClass}>
+                  Cost (month)
+                </th>
+                <th scope="col" className={thClass}>
+                  Last job
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.data.users.map((user) => (
+                <tr key={user.email}>
+                  <th scope="row" className={`${tdClass} text-left font-medium`}>
+                    {user.email}
+                  </th>
+                  <td className={tdClass}>{formatMinutes(user.minToday)}</td>
+                  <td className={tdClass}>{formatMinutes(user.minMonth)}</td>
+                  <td className={tdClass}>{user.jobsMonth}</td>
+                  <td className={tdClass}>{formatUsd(user.costMonthUsd)}</td>
+                  <td className={tdClass}>
+                    {user.lastJobAt === null ? '—' : formatDateTime(user.lastJobAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

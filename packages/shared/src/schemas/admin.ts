@@ -27,6 +27,8 @@ const usageTotals = {
 export const AdminSummarySchema = z.object({
   today: z.object({ day: z.iso.date(), ...usageTotals }),
   month: z.object({ month: MonthKeySchema, ...usageTotals }),
+  /** The oldest date of the server's price table: the costs are estimated with prices of that day. */
+  pricesAsOf: z.iso.date(),
   /** The server-wide daily cap (`GLOBAL_DAILY_MINUTES`) and how much of it is used today. */
   globalCap: z.object({ limitMin: minutes, usedMin: minutes }),
   /** Problems with the audit log. */

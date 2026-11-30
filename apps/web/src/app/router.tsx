@@ -3,6 +3,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { HomePage } from '../pages/HomePage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { RequireAdmin } from './RequireAdmin';
 import { RequireAuth } from './RequireAuth';
 import { RootLayout } from './RootLayout';
 
@@ -15,7 +16,10 @@ export const routes: RouteObject[] = [
       {
         // Everything inside needs a signed-in, allowed user.
         Component: RequireAuth,
-        children: [{ index: true, Component: HomePage }],
+        children: [
+          { index: true, Component: HomePage },
+          { path: 'admin', Component: RequireAdmin },
+        ],
       },
       { path: '*', Component: NotFoundPage },
     ],

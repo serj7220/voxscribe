@@ -72,6 +72,17 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - `audit/audit-reader.ts` streams a month and caches it until the file's size or mtime changes; the start-up
   restore (Phase 3) reads through it too. Unknown `/api/admin/*` paths are behind `requireAdmin` (403 for a user).
 
+## Agreed changes (2026-11-30, Phase 6)
+
+- **The admin page is its own chunk**, loaded with `React.lazy` inside the `RequireAdmin` guard (agreed: lazy loading;
+  `React.lazy` instead of a route-level `lazy`, which would load the chunk while matching the URL — for anyone —
+  and needs a `HydrateFallback` on a direct visit). Non-admins get the ordinary "Page not found".
+- **`AdminSummary.pricesAsOf`** (the oldest date in the price table) is shown under the costs — the Phase 2 follow-up.
+- Jobs filters: status applies at once, email on "Filter"; removal is confirmed inline (no `window.confirm`); the
+  confirmation says when the email stays allowed through a domain (the Phase 4 follow-up).
+- Web tests: RTL `asyncUtilTimeout` 3 s in `src/test/setup.ts` (a file's first render took > 1 s under a full Nx
+  run: `LoginPage`, `router`), replacing the per-helper timeout of `26fbe1f`.
+
 ---
 
 ## Phase 1 — Shared contract (`@voxscribe/shared`)
@@ -258,3 +269,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
   Harmless; a cleanup could drop such entries on start.
 - Phase 5: `/api/admin/jobs` without `from` reads every month still on disk (≤ `AUDIT_RETENTION_MONTHS` files,
   each cached after the first read) — fine for a line per job; an index would only matter with far more traffic.
+- Phase 6: the Users table shows the current month only; a month picker (`?month=`, already in the API) and a
+  date range for Recent jobs (`from`/`to`) could come later.
