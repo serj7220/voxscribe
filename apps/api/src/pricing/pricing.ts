@@ -60,6 +60,12 @@ export const LLM_PRICES: Readonly<Record<string, LlmPrice>> = {
   fake: { ...FREE, usdPerMillionInputTokens: 0, usdPerMillionOutputTokens: 0 },
 };
 
+/** The oldest `asOf` in the tables — shown next to the costs, so a stale table is visible. */
+export const PRICES_AS_OF: string = [
+  ...Object.values(TRANSCRIPTION_PRICES),
+  ...Object.values(LLM_PRICES),
+].reduce((oldest, { asOf }) => (asOf < oldest ? asOf : oldest), '9999-12-31');
+
 export interface TokenCounts {
   in: number;
   out: number;

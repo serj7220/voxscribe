@@ -23,6 +23,7 @@ import { createAuditLog } from '../audit/audit-log';
 import { createAuditReader } from '../audit/audit-reader';
 import type { QuotaTracker } from '../budget/quota';
 import type { Jobs } from '../jobs';
+import { PRICES_AS_OF } from '../pricing/pricing';
 import {
   ADA,
   createTestAccess,
@@ -244,6 +245,7 @@ describe('GET /api/admin/summary', () => {
     expect(AdminSummarySchema.parse(response.body)).toEqual({
       today: { day: '2026-11-30', jobs: 3, minutes: 7, costUsd: 0.039, unpricedRecords: 1 },
       month: { month: '2026-11', jobs: 4, minutes: 17, costUsd: 0.099, unpricedRecords: 1 },
+      pricesAsOf: PRICES_AS_OF,
       globalCap: { limitMin: 180, usedMin: 1.5 },
       audit: { writeFailures: 1, malformedLines: 1 },
     });

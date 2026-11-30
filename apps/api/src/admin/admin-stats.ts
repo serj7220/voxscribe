@@ -15,6 +15,7 @@ import type { AuditReader } from '../audit/audit-reader';
 import { monthOf } from '../audit/audit-sink';
 import { type QuotaTracker, utcDay } from '../budget/quota';
 import { HttpError } from '../lib/http-error';
+import { PRICES_AS_OF } from '../pricing/pricing';
 
 /** The admin page's numbers, all from the audit log (plus the quota's live global usage). */
 export interface AdminStats {
@@ -114,6 +115,7 @@ export function createAdminStats({
       return {
         today: { day, ...totalsOf(monthRecords.filter((record) => dayOf(record) === day)) },
         month: { month, ...totalsOf(monthRecords) },
+        pricesAsOf: PRICES_AS_OF,
         globalCap: quota.globalUsage(),
         audit: { writeFailures: audit.stats().writeFailures, malformedLines },
       };
