@@ -243,17 +243,27 @@ src/access/routes.ts          # admin-only API
 - `README.md` — audit log and admin page in the features list; screenshot placeholder for the admin page.
 - Mark M6 as done in the README roadmap.
 
+## Production check (2026-12-05)
+
+PR #11 merged (rebase) → `main` `d1d317e`; deploy run green (deploy step 26 s, smoke test passed), `/api/health`
+reports the new commit. The server was prepared before the merge (volume created, `compose.yml` + `deploy.sh`
+copied, `config --quiet` OK). Checked by the developer on the server and the live site: all three containers up
+(api and web healthy); `/data/audit` owned by `node`, mode `700`; a short job shows up on the admin page;
+`vx restart voxscribe-api` keeps today's usage; an email added on the admin page works without a restart and is
+refused after removal; no health-check lines in the API log at `info`; the VPN and the n8n stack unchanged. Tag
+`m6-audit-log-admin` → `d1d317e`.
+
 ---
 
 ## Definition of Done
 
 - [x] One audit record per finished job, no file names or texts; access changes audited
-- [ ] Quota usage survives restarts and deploys (rebuilt from the audit log)
+- [x] Quota usage survives restarts and deploys (rebuilt from the audit log)
 - [x] Admin page: today/month totals, global cap, per-user usage, recent jobs with filters, estimated costs
 - [x] Access managed from the admin page without restarts; admins only from env
 - [x] Persistent named volume in production; its host path documented for the backup plan
 - [x] Successful health checks no longer flood the app log
-- [ ] Fakes in tests; CI green; production check done; ADRs updated
+- [x] Fakes in tests; CI green; production check done; ADRs updated
 
 ## Out of scope for M6
 
