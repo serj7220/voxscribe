@@ -1,6 +1,8 @@
 # 0010. Deployment: Docker Compose on the shared VPS behind a Cloudflare Tunnel, push-based CD
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by M6 — the API keeps its state (audit log, `access.json`) on the
+  external volume `voxscribe_data`, so today's usage survives a deploy
+  ([ADR-0011](0011-audit-log-jsonl.md)). Jobs and results are still lost.
 - **Date:** 2026-11-23
 
 ## Context

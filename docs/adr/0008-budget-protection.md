@@ -1,7 +1,8 @@
 # 0008. Budget protection: allowlist, audio-minute quotas, a global cap and rate limits
 
 - **Status:** Accepted; amended by M6 — today's usage is rebuilt from the audit log on start
-  (see the addendum below). The quotas, the global cap and the rate limits stand.
+  ([ADR-0011](0011-audit-log-jsonl.md)), and admins add allowed emails at runtime (see the two
+  addenda below). The quotas, the global cap and the rate limits stand.
 - **Date:** 2026-11-06
 
 ## Context
@@ -97,3 +98,20 @@ API reads this month's file line by line and seeds the quota tracker with today'
   flushes their records first, so the normal path loses nothing.
 - **The minutes are restored from `billedMin`**, rounded to 0.001 min — at most a fraction of a
   second per job away from what the tracker held in memory.
+
+## Addendum (2026-12-05): the allowlist is editable at runtime (M6)
+
+Layer 1 used to be the env lists only, so letting someone in meant editing `.env` and restarting.
+Since M6 the allowlist is **the env lists ∪ the emails admins add on the admin page**:
+
+- **Admins come only from `ADMIN_EMAILS`.** The app can't create an admin: a stolen admin
+  session can let more people in (each change audited), but can't add another admin.
+- **Admin-added emails** live in `${DATA_DIR}/access.json` (replaced whole: temp file + rename)
+  and are managed with `GET/POST/DELETE /api/admin/access`. Emails from the env lists are
+  read-only there (`409 ACCESS_MANAGED_IN_CONFIG`) — the config stays the source of truth for them.
+- **Evaluated on every request**, as role and access already were (ADR-0007): adding an email lets
+  that account in on its next request, revoking locks it out the same way — no restart, no new
+  sign-in. A revoked email still covered by `ALLOWED_EMAIL_DOMAINS` stays allowed; the admin page
+  says so.
+- **Every change is audited** (an `access` record: who changed what, when). A broken `access.json`
+  stops the start-up instead of silently locking out everyone it lists.
