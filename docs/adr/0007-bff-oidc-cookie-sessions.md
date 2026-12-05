@@ -2,7 +2,9 @@
 
 - **Status:** Accepted; amended by [ADR-0009](0009-central-idp-auth0.md) — the direct Google,
   GitHub and Microsoft adapters were replaced by one central IdP (Auth0) behind a generic OIDC
-  adapter. The BFF, PKCE + state + nonce and the cookie session stand.
+  adapter. The BFF, PKCE + state + nonce and the cookie session stand. Since M6 the allowlist
+  also holds emails added by admins at runtime, so a change applies on the user's next request
+  without a restart ([ADR-0008](0008-budget-protection.md), addendum of 2026-12-05).
 - **Date:** 2026-11-06
 
 ## Context

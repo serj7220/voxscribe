@@ -247,12 +247,12 @@ src/access/routes.ts          # admin-only API
 
 ## Definition of Done
 
-- [ ] One audit record per finished job, no file names or texts; access changes audited
+- [x] One audit record per finished job, no file names or texts; access changes audited
 - [ ] Quota usage survives restarts and deploys (rebuilt from the audit log)
-- [ ] Admin page: today/month totals, global cap, per-user usage, recent jobs with filters, estimated costs
-- [ ] Access managed from the admin page without restarts; admins only from env
-- [ ] Persistent named volume in production; its host path documented for the backup plan
-- [ ] Successful health checks no longer flood the app log
+- [x] Admin page: today/month totals, global cap, per-user usage, recent jobs with filters, estimated costs
+- [x] Access managed from the admin page without restarts; admins only from env
+- [x] Persistent named volume in production; its host path documented for the backup plan
+- [x] Successful health checks no longer flood the app log
 - [ ] Fakes in tests; CI green; production check done; ADRs updated
 
 ## Out of scope for M6
@@ -265,7 +265,8 @@ Running the backups (separate server backup project — it will include the volu
 _(Claude Code: add ideas here instead of implementing them.)_
 
 - M7: `/privacy` page must describe the audit log (what is stored, retention, who can see it).
-- Backup project: add the `voxscribe_data` volume path to restic.
+- Backup project: add the `voxscribe_data` volume path to restic — on the server it is
+  `/var/lib/docker/volumes/voxscribe_data/_data` (checked 2026-12-05), plus `/opt/voxscribe/.env`.
 - Phase 2: a translation that fails after some chunks has paid for them, but only a completed job
   knows its tokens — the record has no `tokens` then, and the cost estimate misses those chunks.
   Could be fixed by reporting partial usage from the translation step (not urgent).

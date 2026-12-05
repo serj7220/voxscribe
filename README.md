@@ -7,8 +7,8 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 **Live:** [voxscribe.bytlab.org](https://voxscribe.bytlab.org) (sign-in required; access by invitation).
 
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
-> jobs with live progress, behind sign-in (one central identity provider) with daily quotas, and
-> every merge to `main` deploys itself — see the [roadmap](#roadmap).
+> jobs with live progress, behind sign-in (one central identity provider) with daily quotas, a usage
+> audit log with an admin page, and every merge to `main` deploys itself — see the [roadmap](#roadmap).
 
 ## Features
 
@@ -49,15 +49,21 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 - **Budget protection**: a daily quota per user in minutes of audio, a server-wide daily cap, rate
   limits, and every check runs before a paid call. Each job is private to its owner
   ([ADR-0008](docs/adr/0008-budget-protection.md))
+- **Usage audit log**: one JSON line per finished job, summary call and access change — who, when,
+  minutes, models, tokens, estimated cost, outcome; never file names, transcripts or results. It
+  lives on a persistent volume, and today's quota is rebuilt from it on start, so a deploy doesn't
+  reset anyone's minutes ([ADR-0011](docs/adr/0011-audit-log-jsonl.md))
+- **Admin page** (`/admin`, admins only, loaded on demand): today's and this month's jobs, minutes
+  and estimated cost, the global cap, usage per user, recent jobs with filters, and the allowlist —
+  emails added or removed there apply on the user's next request, without a restart
+
+  <!-- TODO(M6): screenshot of the admin page (docs/images/admin.png) -->
+
 - One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API;
   every job event is validated with the shared schema on both sides
 - Friendly error messages for unsupported or too large files, invalid options, provider failures
   and timeouts
 - Fake providers: the app runs locally without API keys and without network
-
-## Planned features
-
-- Structured audit log of usage and an admin view
 
 ## Tech stack
 
@@ -329,7 +335,7 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `FFMPEG_PATH`                | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
 | `FFPROBE_PATH`               | `ffprobe`               | ffprobe binary                                                            |
 | `TEMP_DIR`                   | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
-| `DATA_DIR`                   | `./data`                | The only persistent state: the audit log (`/data` volume in production)   |
+| `DATA_DIR`                   | `./data`                | The only persistent state: audit log + `access.json` (`/data` in prod)    |
 | `AUDIT_DIR`                  | `<DATA_DIR>/audit`      | Monthly audit files `audit-YYYY-MM.jsonl`                                 |
 | `AUDIT_RETENTION_MONTHS`     | `12`                    | Audit files of months that ended longer ago are deleted (1–120)           |
 | `MAX_CONCURRENT_JOBS`        | `2`                     | Jobs processed at the same time                                           |
@@ -358,9 +364,11 @@ images built and pushed to private GHCR (tag = commit SHA), [`deploy.sh`](deploy
 SSH (a forced command — the CI key can run nothing else), then a smoke test through Cloudflare that
 `/api/health` reports the new commit. A rollback is a manual run of the same workflow with an
 earlier tag. On redeploy the API drains: new jobs get "restarting", running jobs get up to 60 s.
+The API's only state — the audit log and the admin-added emails — lives on the external volume
+`voxscribe_data`, which compose never creates or removes.
 
 - [Server setup](docs/deploy/server-setup.md) — one-time preparation of the server
-- [Runbook](docs/deploy/runbook.md) — deploy, rollback, logs, secrets, uptime monitor
+- [Runbook](docs/deploy/runbook.md) — deploy, rollback, logs, data, secrets, uptime monitor
 - [ADR-0010](docs/adr/0010-deployment-tunnel-docker-compose.md) — why Compose + Tunnel + push-based CD
 
 ## Scripts
@@ -389,7 +397,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M4** SSO & budget protection
 - [x] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
 - [x] **M5** First deploy + CD — Docker Compose behind a Cloudflare Tunnel, deploy on merge
-- [ ] **M6** Audit log & admin
+- [x] **M6** Audit log & admin — usage audit log, quota kept across deploys, admin page
 - [ ] **M7** UX & demo mode
 - [ ] **M8** Quality hardening
 - [ ] **M9** Interview showcase
