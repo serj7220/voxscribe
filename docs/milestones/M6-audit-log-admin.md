@@ -83,6 +83,20 @@ run the phase's check, and wait for the developer's "ок" before continuing.** 
 - Web tests: RTL `asyncUtilTimeout` 3 s in `src/test/setup.ts` (a file's first render took > 1 s under a full Nx
   run: `LoginPage`, `router`), replacing the per-helper timeout of `26fbe1f`.
 
+## Agreed changes (2026-12-05, Phase 7)
+
+- **The volume is `external: true`** (named `voxscribe_data`), created once by hand with `docker volume create`
+  before the merge: compose never creates or removes it, so even `docker compose down -v` keeps the app's only state,
+  and a forgotten volume fails `up` with "external volume … not found" instead of starting empty. The one-time step
+  is in the runbook ("When compose.yml or deploy.sh changed") and in server-setup (new step 4).
+- `DATA_DIR=/data` is set in `compose.yml` (`environment:`), not in `.env` — it belongs to the mount.
+- The runbook reads and restores data through the API container (`vx exec` as `node`, no `sudo`, owner and mode
+  kept); a broken `access.json` is moved aside with `vx run --rm --no-deps --entrypoint mv …`.
+- Checked locally (Docker Desktop, the real compose file + a test-only port override, fake providers): `up` without
+  the volume fails; a volume first mounted by an image without `/data` (like the M5 image) still gets `node` / `700`
+  from the new image; files `600`, directories `700`; usage and access survive a restart; every runbook command;
+  `down -v` leaves the volume.
+
 ---
 
 ## Phase 1 — Shared contract (`@voxscribe/shared`)
@@ -269,5 +283,7 @@ _(Claude Code: add ideas here instead of implementing them.)_
   Harmless; a cleanup could drop such entries on start.
 - Phase 5: `/api/admin/jobs` without `from` reads every month still on disk (≤ `AUDIT_RETENTION_MONTHS` files,
   each cached after the first read) — fine for a line per job; an index would only matter with far more traffic.
+- M7: the "No access yet" page needs a manual reload once an admin grants access (found in the Phase 6 browser
+  check) — a "Check again" button or refetching `/api/me` on window focus.
 - Phase 6: the Users table shows the current month only; a month picker (`?month=`, already in the API) and a
   date range for Recent jobs (`from`/`to`) could come later.

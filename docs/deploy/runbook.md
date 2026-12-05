@@ -5,7 +5,8 @@ Everyday operations of VoxScribe in production. One-time setup: [server-setup.md
 **Ground rules.** Work only in `/opt/voxscribe` and only on compose project `voxscribe`. Never touch
 the VPN (`amnezia-awg2`), the n8n stack, the host nginx, firewalls or other Docker networks. Never
 run `docker system prune`, `docker network prune` or `docker volume prune` — they don't stop at
-VoxScribe's borders.
+VoxScribe's borders. Never remove the volume `voxscribe_data`: it is VoxScribe's only state (see
+[Data](#data-audit-log-and-access-list)).
 
 All commands run on the server as `deploy`, in bash. Every compose command needs the project name
 and both env files; define a shell alias once per session:
@@ -18,7 +19,9 @@ alias vx='docker compose -p voxscribe -f compose.yml --env-file .env --env-file 
 ## Contents
 
 - [Deploy a tag](#deploy-a-tag) · [How the server pulls private images](#how-the-server-pulls-private-images) · [Roll back](#roll-back) · [What users see during a deploy](#what-users-see-during-a-deploy)
+- [When compose.yml or deploy.sh changed](#when-composeyml-or-deploysh-changed)
 - [Status and health](#status-and-health) · [Uptime monitor](#uptime-monitor) · [Logs](#logs) · [Restart](#restart)
+- [Data: audit log and access list](#data-audit-log-and-access-list)
 - [Change settings](#change-settings-env) · [Rotate secrets](#rotate-secrets) · [Secret expiry](#secret-expiry)
 - [Check the neighbours](#check-the-neighbours) · [Free disk space](#free-disk-space)
 - [Try the images on a laptop](#try-the-images-on-a-laptop)
@@ -61,8 +64,39 @@ vx logs --since 5m voxscribe-api | grep -E '"level":(40|50|60)'   # warnings/err
 
 Then [check the neighbours](#check-the-neighbours).
 
-When `compose.yml` or `deploy.sh` changed in the repo, copy them to the server first (`scp`, see
-server-setup step 1) — a deploy doesn't update them.
+## When compose.yml or deploy.sh changed
+
+A deploy doesn't copy them (the CI key may only run the script), so a pull request that changes
+`deploy/compose.yml` or `deploy/deploy.sh` needs them on the server **before it is merged** — the
+merge deploys the new images with whatever `compose.yml` the server has. From the laptop, in the
+repository, on the pull request's branch:
+
+```sh
+scp deploy/compose.yml deploy/deploy.sh deploy@<server>:/opt/voxscribe/
+```
+
+On the server:
+
+```sh
+cd /opt/voxscribe
+chmod 640 compose.yml && chmod 750 deploy.sh
+sed -i 's/\r$//' compose.yml deploy.sh            # in case of CRLF
+vx config --quiet && echo "compose OK"            # renders only; prints no secrets
+```
+
+The running containers keep their old configuration until the merge's deploy recreates them. The
+new file must still work with the current images: a rollback uses it too.
+
+**Once, before merging M6** (it added the data volume): also create the volume, or the deploy fails
+with "external volume … not found":
+
+```sh
+docker volume create voxscribe_data
+docker volume inspect voxscribe_data --format '{{ .Mountpoint }}'   # for the backup plan
+```
+
+The M5 images don't use it, so creating it early changes nothing. After the deploy, check that the
+API writes there (see [Data](#data-audit-log-and-access-list)).
 
 ## How the server pulls private images
 
@@ -113,8 +147,9 @@ One instance, so a deploy is a short outage of new work, not of the whole site:
 | Old container closes, new one starts | a few seconds | API calls fail (`502` from Caddy) — the page shows "API unavailable"                                                                                                                                                       |
 | New container healthy                | —             | Everything works; the user uploads the file again                                                                                                                                                                          |
 
-Jobs live in memory: nothing survives a deploy, and today's usage counters start from zero. A job
-cut off by the deploy keeps its minutes charge (M4 rule: no refund once transcription started).
+Jobs live in memory: no job survives a deploy. Today's usage does: the API rebuilds it from the
+audit log before it starts listening. A job cut off by the deploy keeps its minutes charge (M4
+rule: no refund once transcription started) — the drain writes its audit record first.
 Avoid deploying while someone is processing a long recording: `vx logs --since 10m voxscribe-api |
 grep '"Job '` shows recent jobs.
 
@@ -144,8 +179,8 @@ path as a user:
 
 A deploy takes the API down for a few seconds — shorter than the interval, so it rarely alerts. An
 alert that doesn't clear on the next check: [status and health](#status-and-health), then the logs.
-The checks show up in the API log as requests from UptimeRobot's addresses — the `clientIp` count
-in [Logs](#logs) includes them.
+A successful `GET /api/health` is logged at `debug`, so the checks (UptimeRobot's and Docker's own
+every 30 s) don't show up at `LOG_LEVEL=info`; a failed one does.
 
 ## Logs
 
@@ -174,6 +209,70 @@ vx restart cloudflared       # reconnect the tunnel
 
 `restart` keeps the container and its environment: **after changing `.env`, use `vx up -d`**, not
 `restart` (see below).
+
+## Data: audit log and access list
+
+VoxScribe's only state is the Docker volume `voxscribe_data`, mounted at `/data` in `voxscribe-api`
+(`DATA_DIR=/data`, set in `compose.yml`). Containers and images are disposable; this volume is not.
+
+| Path in the container             | What                                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/data/audit/audit-YYYY-MM.jsonl` | the audit log: one JSON line per finished job, summary call and access change; months older than `AUDIT_RETENTION_MONTHS` are deleted |
+| `/data/access.json`               | emails added on the admin page (the env lists are not in it)                                                                          |
+
+Owner `node` (uid 1000), directories `700`, files `600`. The log holds emails and usage, never file
+names, transcripts, results, IPs or tokens — still personal data: read it on the server, don't copy
+it elsewhere or paste it into chats. The admin page (`/admin`) shows the same numbers.
+
+**Where it is on the host** — this path goes into the server backup plan (restic), together with
+`/opt/voxscribe/.env`:
+
+```sh
+docker volume inspect voxscribe_data --format '{{ .Mountpoint }}'
+# usually /var/lib/docker/volumes/voxscribe_data/_data — readable by root only
+```
+
+A file-level backup of the running app is consistent enough: the log is append-only (at worst the
+last line is cut; the API skips and counts such lines) and `access.json` is replaced by a rename.
+
+**Read the log on the server** — through the API container, as `node`, no `sudo`:
+
+```sh
+m="$(date -u +%Y-%m)"; d="$(date -u +%F)"
+vx exec voxscribe-api ls -l /data /data/audit
+vx exec voxscribe-api grep -c "\"ts\":\"$d" "/data/audit/audit-$m.jsonl"      # records today (UTC)
+vx exec voxscribe-api sh -c "grep '\"type\":\"job\"' /data/audit/audit-$m.jsonl | grep '\"ts\":\"$d' \
+  | grep -o '\"email\":\"[^\"]*\"' | sort | uniq -c"                         # jobs today per email
+vx exec voxscribe-api grep '"type":"access"' "/data/audit/audit-$m.jsonl"    # access changes
+```
+
+**Restore `access.json`** from a backup copy (here `./access.json` on the server). The API reads it
+on start, so it is replaced through the container (keeps owner and mode) and the API restarted:
+
+```sh
+vx exec -T voxscribe-api sh -c 'umask 077 && cat > /data/access.json.restore' < access.json
+vx exec voxscribe-api node -e 'JSON.parse(require("fs").readFileSync("/data/access.json.restore", "utf8"))' \
+  && vx exec voxscribe-api mv /data/access.json.restore /data/access.json
+vx restart voxscribe-api                 # with the drain, like a deploy
+rm access.json
+```
+
+The restore itself leaves no audit record. A broken `access.json` stops the API from starting (its
+log says so) rather than locking out the people it lists; `vx exec` needs a running container, so
+move the file aside with a one-off container on the same volume, then start with the env lists only:
+
+```sh
+vx run --rm --no-deps --entrypoint mv voxscribe-api /data/access.json /data/access.json.broken
+vx up -d
+```
+
+**If the volume is lost:** the audit history is gone, today's usage starts from zero and the
+admin-added emails are gone (the env lists still work). Restore the backup into the mountpoint as
+root with owner `1000:1000`, directories `700`, files `600`, then `vx up -d`. With no backup:
+`docker volume create voxscribe_data` and `vx up -d` start empty.
+
+**Never** run `docker volume prune` or `docker volume rm voxscribe_data`. The volume is `external`
+in `compose.yml`, so `docker compose down -v` leaves it alone — don't rely on that either.
 
 ## Change settings (.env)
 

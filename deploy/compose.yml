@@ -5,6 +5,7 @@
 #
 # No `ports:` anywhere: the only way in is the Cloudflare Tunnel (`cloudflared` connects out).
 # Limits are sized for a small server shared with a VPN and an n8n stack.
+# State lives only in the external volume `voxscribe_data`; every container is disposable.
 
 name: voxscribe
 
@@ -26,6 +27,11 @@ services:
     env_file:
       - path: .env
         required: true
+    environment:
+      # Tied to the volume below, so set here rather than in .env.
+      DATA_DIR: /data
+    volumes:
+      - data:/data
     # SIGTERM starts the drain: running jobs may finish for SHUTDOWN_GRACE_MS (60 s), then the
     # server closes (≤ 10 s). Docker's default 10 s would kill the drain half-way.
     stop_grace_period: 80s
@@ -59,3 +65,11 @@ networks:
   voxscribe:
     # A fixed name, separate from n8n's network: no container outside this project joins it.
     name: voxscribe_net
+
+volumes:
+  # The app's only state: the audit log and access.json (docs/deploy/runbook.md, "Data").
+  # External: created once by hand (`docker volume create voxscribe_data`), so compose never
+  # creates or removes it — not even `docker compose down -v` deletes it. Never prune volumes.
+  data:
+    name: voxscribe_data
+    external: true

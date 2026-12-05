@@ -30,7 +30,7 @@ Limits: api 1 CPU / 1 GiB, web 0.25 CPU / 64 MiB, cloudflared 128 MiB.
 - [x] User `deploy`: SSH key login only, in group `docker`. **Being in `docker` is root-equivalent
       on the host** (it can start a container that mounts `/`). That is the price of letting CI run
       `docker compose`; the CI key is limited to one command (`deploy.sh`) by a forced command in
-      `authorized_keys` (step 4).
+      `authorized_keys` (step 5).
 - [x] `/opt/voxscribe`, owner `deploy:deploy`, mode `750`.
 - [x] Cloudflare Tunnel `voxscribe`: public hostname `voxscribe.bytlab.org` →
       `http://voxscribe-web:80`, no Cloudflare Access (the app has its own sign-in). Its token goes
@@ -51,6 +51,9 @@ Limits: api 1 CPU / 1 GiB, web 0.25 CPU / 64 MiB, cloudflared 128 MiB.
 | `.env`        | `deploy`, **`600`** | secrets and settings — template: [`deploy/.env.production.example`](../../deploy/.env.production.example) |
 | `release.env` | `deploy`, `640`     | `VOXSCRIBE_TAG` / `PREVIOUS_TAG`, written by every deploy                                                 |
 | `deploy.sh`   | `deploy`, `750`     | copy of [`deploy/deploy.sh`](../../deploy/deploy.sh), run by every deploy                                 |
+
+The app's own state (audit log, `access.json`) is not here but in the Docker volume `voxscribe_data`
+(step 4) — the only thing to back up besides `.env`.
 
 ## One-time steps
 
@@ -103,7 +106,22 @@ VOXSCRIBE_TAG=check docker compose -p voxscribe -f compose.yml --env-file .env c
 don't create it by hand, the first deploy would take its tag for the previous one.) The application
 checks its own variables when the API starts — it exits with a list of what is wrong.
 
-### 4. The CI key: one command only
+### 4. Create the data volume
+
+The audit log and `access.json` live in the Docker volume `voxscribe_data`, mounted at `/data` in
+`voxscribe-api`. It is declared `external` in `compose.yml`: compose never creates or removes it,
+so it is created once by hand — `up` fails with "external volume … not found" without it:
+
+```sh
+docker volume create voxscribe_data
+docker volume inspect voxscribe_data --format '{{ .Mountpoint }}'   # the host path, for backups
+```
+
+The API image owns `/data` as `node` with mode `700`; Docker copies that into the empty volume on
+the first start. What is in it, how to read it and how to restore it: runbook,
+[Data](runbook.md#data-audit-log-and-access-list).
+
+### 5. The CI key: one command only
 
 The CI's SSH key (private half: GitHub secret `DEPLOY_SSH_KEY`) may run `deploy.sh` and nothing
 else. In `~deploy/.ssh/authorized_keys`, its line starts with the restrictions:
@@ -128,9 +146,9 @@ ssh -i <ci key> deploy@<server> whoami
 `ssh-keyscan -t ed25519 <server>` — compare its fingerprint (`ssh-keygen -lf <file>`) with the one
 on the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) before saving the secret.
 
-### 5. First deploy = the first merge to main
+### 6. First deploy = the first merge to main
 
-When steps 1–4 are done, merging the M5 pull request runs the deploy workflow: it builds and
+When steps 1–5 are done, the first merge to `main` runs the deploy workflow: it builds and
 pushes the images, runs `deploy.sh` and the smoke test. Watch the run in GitHub Actions; on the
 server, `vx ps` and `vx logs -f voxscribe-api` (see the [runbook](runbook.md)). If it fails, the
 run's log and `vx logs voxscribe-api` say why — the API lists invalid env variables on start.

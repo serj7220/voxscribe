@@ -43,6 +43,10 @@ WORKDIR /app
 COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /repo/apps/api/dist ./dist
+# The app's only state (audit log, access.json) lives in DATA_DIR, a named volume at /data in
+# production. Docker copies this directory's owner and mode into an empty volume on its first
+# mount, so `node` can write there and nobody else can read it.
+RUN mkdir /data && chown node:node /data && chmod 700 /data
 
 # Last, so a new commit doesn't invalidate the layers above. Shown by `GET /api/health`.
 ARG GIT_SHA=""
