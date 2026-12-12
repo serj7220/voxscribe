@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { MeResponse, Quota } from '@voxscribe/shared';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -183,6 +183,65 @@ describe('header', () => {
 
     await loginHeading();
     expect(location()).toBe('/login');
+  });
+});
+
+describe('site shell', () => {
+  it('shows the sections to an allowed user, the admin page only to admins', async () => {
+    installFakeApi({ 'GET /api/me': signedIn({ user: ada, quota }) });
+
+    renderApp('/');
+    await homeHeading();
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    const transcribe = within(nav).getByRole('link', { name: 'Transcribe' });
+    expect(transcribe.getAttribute('aria-current')).toBe('page');
+    expect(within(nav).queryByRole('link', { name: 'Admin' })).toBeNull();
+  });
+
+  it('shows the admin page link to an admin', async () => {
+    installFakeApi({ 'GET /api/me': signedIn({ user: admin, quota }) });
+
+    renderApp('/');
+
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/admin');
+  });
+
+  it('offers a visitor on a public page to sign in, without the app sections', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp('/nowhere');
+
+    const signIn = await screen.findByRole('link', { name: 'Sign in' });
+    expect(signIn.getAttribute('href')).toBe('/login');
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+  });
+
+  it('links the legal pages and shows which build of the API is live', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp('/nowhere');
+
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
+      '/privacy',
+    );
+    expect(within(footer).getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
+    expect(await within(footer).findByText('API ok · v0.0.0')).toBeDefined();
+    // The repository is private until it is configured as public.
+    expect(within(footer).queryByRole('link', { name: 'Source on GitHub' })).toBeNull();
+  });
+
+  it('links the source code once the repository URL is configured', () => {
+    vi.stubEnv('VITE_REPO_URL', 'https://github.com/example/voxscribe');
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp('/nowhere');
+
+    expect(screen.getByRole('link', { name: 'Source on GitHub' }).getAttribute('href')).toBe(
+      'https://github.com/example/voxscribe',
+    );
   });
 });
 

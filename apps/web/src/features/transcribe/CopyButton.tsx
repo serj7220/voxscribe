@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { Button } from '../../components/ui/Button';
+
 type CopyState = 'idle' | 'copied' | 'failed';
 
 const stateLabel: Record<CopyState, string> = {
@@ -58,16 +60,16 @@ export function CopyButton({ text, what }: CopyButtonProps) {
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      size="sm"
       onClick={() => void handleCopy()}
       disabled={text === ''}
       // Two copy buttons can be on screen: the label tells them apart for screen readers and
       // starts with the visible text, so voice control ("click Copy") still works.
       aria-label={`${stateLabel[state]} ${what}`}
-      className="shrink-0 rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+      className="shrink-0"
     >
       {stateLabel[state]}
-    </button>
+    </Button>
   );
 }

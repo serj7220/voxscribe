@@ -5,7 +5,7 @@ import type { TranscribeResponse } from './transcribe';
 
 const llmFields = {
   transcript: 'Hello, world.',
-  output: 'Привет, мир.',
+  output: 'Hola, mundo.',
   models: { transcription: 'fake', llm: 'fake' },
   usage: { llmInputTokens: 10, llmOutputTokens: 5 },
   processingMs: 20,
@@ -40,18 +40,18 @@ describe('getSummarySource', () => {
     const result: TranscribeResponse = {
       mode: 'translation',
       sourceLang: 'en',
-      targetLang: 'ru',
+      targetLang: 'es',
       ...llmFields,
     };
 
-    expect(getSummarySource(result)).toEqual({ text: 'Hello, world.', lang: 'ru' });
+    expect(getSummarySource(result)).toEqual({ text: 'Hello, world.', lang: 'es' });
   });
 
   it('has nothing to summarize for a summary', () => {
     const result: TranscribeResponse = {
       mode: 'summary',
       sourceLang: 'en',
-      targetLang: 'ru',
+      targetLang: 'es',
       ...llmFields,
     };
 
@@ -61,8 +61,8 @@ describe('getSummarySource', () => {
 
 describe('SummaryResponseSchema', () => {
   const response = {
-    lang: 'ru',
-    summary: 'Приветствие.',
+    lang: 'es',
+    summary: 'Un saludo.',
     model: 'claude-sonnet-5',
     usage: { llmInputTokens: 120, llmOutputTokens: 30 },
     processingMs: 3200,

@@ -2,6 +2,8 @@ import { getLanguage } from '@voxscribe/shared';
 import { useEffect, useRef } from 'react';
 
 import { useSummaryMutation } from '../../api/jobs';
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
 import { CopyButton } from './CopyButton';
 import { getSummaryErrorMessage } from './errorMessages';
 import { TextBlock } from './TextBlock';
@@ -29,7 +31,7 @@ export function SummaryPanel({ jobId }: SummaryPanelProps) {
   if (summary.data) {
     const { lang, summary: text } = summary.data;
     return (
-      <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+      <section className="flex flex-col gap-3 rounded-control border border-border bg-subtle p-4">
         <div className="flex items-center justify-between gap-4">
           <h3 ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
             {lang === 'auto' ? 'Summary' : `Summary · ${getLanguage(lang).name}`}
@@ -43,27 +45,23 @@ export function SummaryPanel({ jobId }: SummaryPanelProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
+      <Button
         onClick={() => {
           summary.mutate();
         }}
         disabled={summary.isPending}
-        className="self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+        className="self-start disabled:cursor-wait"
       >
         {summary.isPending ? 'Summarizing…' : 'Summarize'}
-      </button>
+      </Button>
       {/* Always rendered: a live region announces changes only if it exists before they happen. */}
       <div aria-live="polite" className="sr-only">
         {summary.isPending ? 'Summarizing…' : ''}
       </div>
       {summary.isError && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
+        <Alert tone="error" role="alert">
           {getSummaryErrorMessage(summary.error)}
-        </p>
+        </Alert>
       )}
     </div>
   );

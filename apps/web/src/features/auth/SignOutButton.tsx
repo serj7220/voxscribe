@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router';
 
 import { useLogoutMutation } from '../../api/auth';
+import { buttonClass } from '../../components/ui/Button';
 import { leaveApp } from './leave-app';
 
 export interface SignOutButtonProps {
@@ -36,15 +37,12 @@ export function SignOutButton({ label = 'Sign out', className }: SignOutButtonPr
             },
           });
         }}
-        className={
-          className ??
-          'rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60'
-        }
+        className={className ?? buttonClass({ size: 'sm' })}
       >
         {label}
       </button>
       {logout.isError && (
-        <span role="alert" className="text-sm text-red-600">
+        <span role="alert" className="text-sm text-danger-fg">
           Could not sign out. Please try again.
         </span>
       )}

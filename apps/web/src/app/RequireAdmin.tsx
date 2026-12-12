@@ -24,7 +24,7 @@ export function RequireAdmin() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="text-center text-slate-500">
+        <p role="status" className="text-center text-fg-subtle">
           Loading…
         </p>
       }

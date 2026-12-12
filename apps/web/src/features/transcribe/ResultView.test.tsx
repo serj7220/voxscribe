@@ -18,9 +18,9 @@ const transcriptResult: TranscribeResponse = {
 const translationResult: TranscribeResponse = {
   mode: 'translation',
   sourceLang: 'en',
-  targetLang: 'ru',
+  targetLang: 'de',
   transcript: 'Hello, world.',
-  output: 'Привет, мир.',
+  output: 'Hallo, Welt.',
   models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
   usage: { llmInputTokens: 100, llmOutputTokens: 20 },
   processingMs: 2100,
@@ -29,9 +29,9 @@ const translationResult: TranscribeResponse = {
 const summaryResult: TranscribeResponse = {
   mode: 'summary',
   sourceLang: 'en',
-  targetLang: 'ru',
+  targetLang: 'de',
   transcript: 'Hello, world.',
-  output: 'Приветствие миру.',
+  output: 'Viele Grüße an die Welt.',
   models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
   usage: { llmInputTokens: 120, llmOutputTokens: 30 },
   processingMs: 3200,
@@ -123,8 +123,8 @@ describe('ResultView', () => {
     it('shows the output first and the transcript in a collapsible section', () => {
       renderResult(summaryResult);
 
-      const heading = screen.getByRole('heading', { name: 'Summary · Russian' });
-      const output = screen.getByText('Приветствие миру.');
+      const heading = screen.getByRole('heading', { name: 'Summary · German' });
+      const output = screen.getByText('Viele Grüße an die Welt.');
       const details = screen.getByText('Original transcript').closest('details');
 
       // The output comes before the transcript in the document.
@@ -153,7 +153,7 @@ describe('ResultView', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy transcript' }));
 
       await vi.waitFor(() => {
-        expect(writeText.mock.calls).toEqual([['Приветствие миру.'], ['Hello, world.']]);
+        expect(writeText.mock.calls).toEqual([['Viele Grüße an die Welt.'], ['Hello, world.']]);
       });
     });
 
@@ -161,7 +161,7 @@ describe('ResultView', () => {
       renderResult(summaryResult);
 
       expect(document.activeElement).toBe(
-        screen.getByRole('heading', { name: 'Summary · Russian' }),
+        screen.getByRole('heading', { name: 'Summary · German' }),
       );
     });
 
@@ -192,14 +192,14 @@ describe('ResultView', () => {
     });
 
     it('names the language of a translation summary', async () => {
-      mockFetch(answer({ ...summaryResponse, lang: 'ru', summary: 'Приветствие.' }));
+      mockFetch(answer({ ...summaryResponse, lang: 'de', summary: 'Ein Gruß.' }));
       renderResult(translationResult);
 
       fireEvent.click(screen.getByRole('button', { name: 'Summarize' }));
 
-      expect(await screen.findByRole('heading', { name: 'Summary · Russian' })).toBeDefined();
+      expect(await screen.findByRole('heading', { name: 'Summary · German' })).toBeDefined();
       // The translation's own heading is still there, above it.
-      expect(screen.getByRole('heading', { name: 'Translation · Russian' })).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Translation · German' })).toBeDefined();
     });
 
     it('shows that it is working and cannot be clicked twice', async () => {

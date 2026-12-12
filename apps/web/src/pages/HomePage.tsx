@@ -1,5 +1,7 @@
 import { useMeQuery } from '../api/auth';
 import { useMaxDurationSec } from '../api/config';
+import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
 import { getMessageForCode, getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
 import { buildProgressSteps, describeActiveStep } from '../features/transcribe/progress-steps';
 import { ProgressStepper } from '../features/transcribe/ProgressStepper';
@@ -38,7 +40,7 @@ export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
     <section className="mx-auto flex max-w-2xl flex-col gap-8">
       <header className="flex flex-col gap-3 text-center">
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">VoxScribe</h1>
-        <p className="text-lg text-slate-600">
+        <p className="text-lg text-fg-muted">
           Upload a video or audio file — get a transcript, a translation or a summary in any
           language.
         </p>
@@ -55,23 +57,19 @@ export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
         {steps && <ProgressStepper steps={steps} />}
 
         {isActive && (
-          <button
-            type="button"
-            onClick={transcription.cancel}
-            className="self-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
+          <Button onClick={transcription.cancel} className="self-start">
             Cancel
-          </button>
+          </Button>
         )}
 
         {/* Always rendered: a live region announces changes only if it exists before they happen. */}
         <div aria-live="polite" className="text-sm">
           {steps && <span className="sr-only">{describeActiveStep(steps)}</span>}
-          {cancelled && <p className="text-slate-600">Cancelled. Nothing was kept.</p>}
+          {cancelled && <p className="text-fg-muted">Cancelled. Nothing was kept.</p>}
           {errorMessage !== undefined && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-              {errorMessage}
-            </p>
+            <Alert tone="error">
+              <p>{errorMessage}</p>
+            </Alert>
           )}
         </div>
       </div>

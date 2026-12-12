@@ -11,6 +11,8 @@ import {
 import { useEffect, useId, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
+import { Button } from '../../components/ui/Button';
+import { labelClass } from '../../components/ui/field';
 import { getDefaultTargetLang } from './defaultTargetLang';
 import {
   createTranscribeFormSchema,
@@ -96,7 +98,7 @@ export function TranscribeForm({
       {/* A disabled fieldset disables every control inside it while the request runs. */}
       <fieldset disabled={isPending} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <label htmlFor={fileInputId} className="text-sm font-medium text-slate-700">
+          <label htmlFor={fileInputId} className={labelClass}>
             Audio or video file (MP3, WAV, M4A, OGG, FLAC, MP4, MOV, WebM, MKV — up to {MAX_FILE_MB}{' '}
             MB)
           </label>
@@ -118,17 +120,17 @@ export function TranscribeForm({
                 }}
                 aria-invalid={errors.file !== undefined}
                 aria-describedby={errors.file ? fileErrorId : undefined}
-                className="block w-full rounded-lg border border-slate-300 bg-white text-sm text-slate-700 file:mr-4 file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium hover:file:bg-slate-200"
+                className="block w-full rounded-control border border-border-strong bg-surface text-sm text-fg-muted file:mr-4 file:border-0 file:bg-subtle file:px-4 file:py-2 file:text-sm file:font-medium hover:file:bg-muted"
               />
             )}
           />
           {errors.file && (
-            <p id={fileErrorId} role="alert" className="text-sm text-red-600">
+            <p id={fileErrorId} role="alert" className="text-sm text-danger-fg">
               {errors.file.message}
             </p>
           )}
           {isCheckingFile && !errors.file && (
-            <p className="text-sm text-slate-500">Checking the file…</p>
+            <p className="text-sm text-fg-subtle">Checking the file…</p>
           )}
         </div>
 
@@ -151,15 +153,16 @@ export function TranscribeForm({
           )}
         </div>
 
-        <button
+        <Button
           type="submit"
+          variant="primary"
           disabled={
             !file || errors.file !== undefined || isCheckingFile || maxDurationSec === undefined
           }
-          className="self-start rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+          className="self-start px-5"
         >
           {submitLabel[mode]}
-        </button>
+        </Button>
       </fieldset>
     </form>
   );

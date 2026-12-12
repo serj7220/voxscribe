@@ -18,9 +18,9 @@ const transcriptResult: TranscribeResponse = {
 const translationResult: TranscribeResponse = {
   mode: 'translation',
   sourceLang: 'en',
-  targetLang: 'ru',
+  targetLang: 'es',
   transcript: 'We agreed to decide on Friday.',
-  output: 'Мы договорились решить в пятницу.',
+  output: 'Acordamos decidir el viernes.',
   models: { transcription: 'fake', llm: 'fake' },
   usage: { llmInputTokens: 10, llmOutputTokens: 10 },
   processingMs: 5,
@@ -142,12 +142,12 @@ describe('createJobSummarizer', () => {
 
     const pending = summarizer.summarize(id, noAbort());
     await waitForCalls(1);
-    llm.calls[0]?.resolve('Решение в пятницу.');
+    llm.calls[0]?.resolve('Decisión el viernes.');
 
-    expect((await pending).response.lang).toBe('ru');
-    expect(llm.calls[0]?.input.prompt).toContain('Target language: Russian (Русский).');
+    expect((await pending).response.lang).toBe('es');
+    expect(llm.calls[0]?.input.prompt).toContain('Target language: Spanish (Español).');
     expect(llm.calls[0]?.input.prompt).toContain('We agreed to decide on Friday.');
-    expect(llm.calls[0]?.input.prompt).not.toContain('Мы договорились');
+    expect(llm.calls[0]?.input.prompt).not.toContain('Acordamos');
   });
 
   it('answers a repeated request from the job, without a new call', async () => {

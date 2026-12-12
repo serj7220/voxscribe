@@ -1,6 +1,8 @@
 import type { AdminSummary } from '@voxscribe/shared';
 
 import { useAdminSummaryQuery } from '../../api/admin';
+import { Alert } from '../../components/ui/Alert';
+import { Card } from '../../components/ui/Card';
 import { formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 
 /** The numbers of a period, without its day or month. */
@@ -15,10 +17,10 @@ function TotalsCards({ totals }: { totals: Totals }) {
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {items.map(([label, value]) => (
-        <div key={label} className="rounded-lg border border-slate-200 bg-white p-4">
-          <dt className="text-sm text-slate-500">{label}</dt>
+        <Card key={label} className="p-4">
+          <dt className="text-sm text-fg-subtle">{label}</dt>
           <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
-        </div>
+        </Card>
       ))}
     </dl>
   );
@@ -29,10 +31,10 @@ function GlobalCap({ cap }: { cap: AdminSummary['globalCap'] }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex justify-between text-sm">
-        <span id="global-cap-label" className="font-medium text-slate-700">
+        <span id="global-cap-label" className="font-medium text-fg-muted">
           Daily cap for everyone
         </span>
-        <span className="tabular-nums text-slate-600">
+        <span className="tabular-nums text-fg-muted">
           {formatMinutes(cap.usedMin)} of {formatMinutes(cap.limitMin)}
         </span>
       </div>
@@ -42,14 +44,14 @@ function GlobalCap({ cap }: { cap: AdminSummary['globalCap'] }) {
         aria-valuemin={0}
         aria-valuemax={cap.limitMin}
         aria-valuenow={cap.usedMin}
-        className="h-2 overflow-hidden rounded-full bg-slate-200"
+        className="h-2 overflow-hidden rounded-full bg-muted"
       >
         <div
-          className={`h-full ${percent >= 90 ? 'bg-red-500' : 'bg-slate-900'}`}
+          className={`h-full ${percent >= 90 ? 'bg-danger' : 'bg-accent'}`}
           style={{ width: `${String(percent)}%` }}
         />
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-fg-subtle">
         Live, running jobs included, and a job counts for the day it started — so it can differ a
         little from today&apos;s minutes above.
       </p>
@@ -63,14 +65,14 @@ export function UsageSummary() {
 
   if (summary.isError) {
     return (
-      <p role="alert" className="text-sm text-red-600">
+      <p role="alert" className="text-sm text-danger-fg">
         {getAdminErrorMessage(summary.error)}
       </p>
     );
   }
   if (!summary.data) {
     return (
-      <p role="status" className="text-slate-500">
+      <p role="status" className="text-fg-subtle">
         Loading usage…
       </p>
     );
@@ -82,7 +84,7 @@ export function UsageSummary() {
     <>
       <section aria-labelledby="admin-today" className="flex flex-col gap-4">
         <h2 id="admin-today" className="text-xl font-semibold">
-          Today <span className="text-base font-normal text-slate-500">({today.day}, UTC)</span>
+          Today <span className="text-base font-normal text-fg-subtle">({today.day}, UTC)</span>
         </h2>
         <TotalsCards totals={today} />
         <GlobalCap cap={globalCap} />
@@ -90,10 +92,10 @@ export function UsageSummary() {
 
       <section aria-labelledby="admin-month" className="flex flex-col gap-4">
         <h2 id="admin-month" className="text-xl font-semibold">
-          This month <span className="text-base font-normal text-slate-500">({month.month})</span>
+          This month <span className="text-base font-normal text-fg-subtle">({month.month})</span>
         </h2>
         <TotalsCards totals={month} />
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-fg-subtle">
           Costs are estimates with prices as of {pricesAsOf} — check the providers&apos; Usage pages
           for the real bill.
           {unpriced &&
@@ -102,11 +104,11 @@ export function UsageSummary() {
       </section>
 
       {(audit.writeFailures > 0 || audit.malformedLines > 0) && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <Alert tone="warning">
           Audit log problems: {audit.writeFailures} record(s) could not be written since the server
           started, {audit.malformedLines} unreadable line(s) in this month&apos;s file. See the API
           log.
-        </p>
+        </Alert>
       )}
     </>
   );

@@ -92,9 +92,9 @@ describe('TranscribeResponseSchema', () => {
   const translation = {
     mode: 'translation',
     sourceLang: 'en',
-    targetLang: 'ru',
+    targetLang: 'de',
     transcript: 'Hello, world.',
-    output: 'Привет, мир.',
+    output: 'Hallo, Welt.',
     models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet' },
     usage: { llmInputTokens: 120, llmOutputTokens: 40 },
     processingMs: 2345,

@@ -4,6 +4,8 @@ import { Navigate, useSearchParams } from 'react-router';
 
 import { getLoginUrl, useMeQuery, useProvidersQuery } from '../api/auth';
 import { ApiRequestError } from '../api/client';
+import { Alert } from '../components/ui/Alert';
+import { buttonClass } from '../components/ui/Button';
 import { DevLoginForm } from '../features/auth/DevLoginForm';
 import { safeReturnTo } from '../features/auth/return-to';
 import { getMessageForCode } from '../features/transcribe/errorMessages';
@@ -60,33 +62,30 @@ export function LoginPage() {
     <section className="mx-auto flex max-w-sm flex-col gap-6 text-center">
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Sign in to VoxScribe</h1>
-        <p className="text-slate-600">
+        <p className="text-fg-muted">
           Transcripts, translations and summaries of your audio and video. Access is by invitation:
           use an account the owner of this VoxScribe has let in.
         </p>
       </header>
 
       {errorMessage !== undefined && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
+        <Alert tone="error" role="alert">
           {errorMessage}
-        </p>
+        </Alert>
       )}
 
       {providers.isPending && (
-        <p role="status" className="text-slate-500">
+        <p role="status" className="text-fg-subtle">
           Loading sign-in options…
         </p>
       )}
       {providers.isError && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-danger-fg">
           {describeProvidersError(providers.error)}
         </p>
       )}
       {providers.isSuccess && options.length === 0 && (
-        <p className="text-slate-600">No sign-in method is configured on this server.</p>
+        <p className="text-fg-muted">No sign-in method is configured on this server.</p>
       )}
 
       {idp && (
@@ -95,17 +94,17 @@ export function LoginPage() {
               itself must travel to the IdP and back (see `getLoginUrl`). */}
           <a
             href={getLoginUrl(idp.id, returnTo)}
-            className="block w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700"
+            className={buttonClass({ variant: 'primary', className: 'w-full py-2.5' })}
           >
             Sign in
           </a>
           <a
             href={getLoginUrl(idp.id, returnTo, 'signup')}
-            className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            className={buttonClass({ className: 'w-full py-2.5' })}
           >
             Create account
           </a>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fg-subtle">
             You sign in on the secure page of {idp.label} and come back here.
           </p>
         </div>

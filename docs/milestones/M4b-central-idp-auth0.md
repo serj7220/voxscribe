@@ -12,7 +12,7 @@ job ownership, dev-login. **Authentication** moves to the IdP; **authorization**
 **Branch:** `feature/m4b-central-idp-auth` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
-run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
 
 **Rules (unchanged):** tests and CI never call real providers; use current `openid-client` v6 docs, not memory.
 

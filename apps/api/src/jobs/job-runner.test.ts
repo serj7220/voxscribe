@@ -102,7 +102,7 @@ function createRealPipeline({
   const transcribe = vi.fn<TranscriptionProvider['transcribe']>((input) =>
     fakeTranscription.transcribe(input),
   );
-  const fakeLlm = createFakeLlmProvider({ transform: () => 'Раз.' });
+  const fakeLlm = createFakeLlmProvider({ transform: () => 'Eins.' });
   const complete = vi.fn<LlmProvider['complete']>((input) => fakeLlm.complete(input));
   const pipeline = createJobPipeline({
     mediaTools,
@@ -165,7 +165,7 @@ describe('createJobRunner — lifecycle with the real pipeline', () => {
     const runner = createRunner({ pipeline });
 
     const id = runner.submit(
-      await createInput({ sourceLang: 'en', mode: 'translation', targetLang: 'ru' }),
+      await createInput({ sourceLang: 'en', mode: 'translation', targetLang: 'de' }),
     );
     const events = await collectEvents(id);
 
@@ -188,7 +188,7 @@ describe('createJobRunner — lifecycle with the real pipeline', () => {
     ]);
     expect(store.get(id)).toMatchObject({
       status: 'completed',
-      result: { mode: 'translation', output: 'Раз. Раз. Раз.' },
+      result: { mode: 'translation', output: 'Eins. Eins. Eins.' },
     });
   });
 
