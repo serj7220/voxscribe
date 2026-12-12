@@ -9,12 +9,12 @@ import { ResultView } from '../features/transcribe/ResultView';
 import { TranscribeForm } from '../features/transcribe/TranscribeForm';
 import { useTranscribeJob } from '../features/transcribe/useTranscribeJob';
 
-export interface HomePageProps {
+export interface TranscribePageProps {
   /** Tests switch browser extraction off (jsdom has no ffmpeg.wasm). */
   canExtractInBrowser?: boolean;
 }
 
-export function HomePage({ canExtractInBrowser }: HomePageProps = {}) {
+export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}) {
   const maxDurationSec = useMaxDurationSec();
   const quota = useMeQuery().data?.quota;
   const transcription = useTranscribeJob({

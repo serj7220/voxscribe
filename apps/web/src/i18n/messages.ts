@@ -8,12 +8,51 @@
  */
 export const en = {
   'app.name': 'VoxScribe',
-  'app.home': 'VoxScribe home',
+  'common.loading': 'Loading…',
 
   'nav.label': 'Main',
   'nav.transcribe': 'Transcribe',
+  'nav.demo': 'Demo',
   'nav.admin': 'Admin',
   'nav.signIn': 'Sign in',
+
+  'landing.title': 'Transcripts, translations and summaries of any recording',
+  'landing.lead':
+    'Upload a video or audio file — a meeting, a lecture, an interview — and get the text, a full translation or the key points in the language you need.',
+  'landing.seeDemo': 'See a demo',
+  'landing.signIn': 'Sign in',
+  'landing.access': 'Access is by invitation for now. The demo needs no account.',
+  'landing.howItWorks': 'How it works',
+  'landing.step1.title': 'Upload',
+  'landing.step1.text':
+    'Audio or video, up to {minutes} minutes and {megabytes} MB. The audio is taken out of a video right in your browser.',
+  'landing.step2.title': 'Transcribe',
+  'landing.step2.text':
+    'Speech recognition writes down what was said, in the spoken language — detected automatically.',
+  'landing.step3.title': 'Translate or summarize',
+  'landing.step3.text':
+    'Get the full text in another language, or a short summary of the key points and decisions.',
+  'landing.languages': 'Languages',
+  'landing.languagesText': 'Spoken and output languages: {languages}.',
+  'landing.privacy':
+    'Your files are not stored: they are deleted as soon as processing ends. Results stay in the server’s memory for a short while and are never written to disk.',
+
+  'demo.title': 'Demo',
+  'demo.lead':
+    'Real results of VoxScribe on public-domain recordings — processed once, shown here as they came out.',
+  'demo.banner': 'Demo — sign in to process your own files.',
+  'demo.bannerSignedIn': 'Demo — process your own file on the Transcribe page.',
+  'demo.signIn': 'Sign in',
+  'demo.transcribe': 'Go to Transcribe',
+  'demo.all': 'All demos',
+  'demo.recording': 'Recording',
+  'demo.licence': 'Licence',
+  'demo.duration': 'Length',
+  'demo.listLabel': 'Demo examples',
+  'demo.autoLanguage': 'Auto-detected',
+  'demo.mode.transcript': 'Transcript · {source}',
+  'demo.mode.translation': 'Translation · {source} → {target}',
+  'demo.mode.summary': 'Summary · {source} → {target}',
 
   'footer.label': 'Site',
   'footer.privacy': 'Privacy',
@@ -28,8 +67,6 @@ export const en = {
   'apiStatus.loading': 'Checking API…',
   'apiStatus.ok': 'API ok · {build}',
   'apiStatus.error': 'API unavailable: {message}',
-
-  'dialog.close': 'Close',
 } as const;
 
 export type Messages = typeof en;

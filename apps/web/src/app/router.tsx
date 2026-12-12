@@ -1,23 +1,55 @@
+import { type ComponentType, lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 
-import { HomePage } from '../pages/HomePage';
+import { t } from '../i18n/t';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { TranscribePage } from '../pages/TranscribePage';
+import { HomeRoute } from './HomeRoute';
 import { RequireAdmin } from './RequireAdmin';
 import { RequireAuth } from './RequireAuth';
 import { RootLayout } from './RootLayout';
+
+/**
+ * A page in its own chunk, fetched when it is first shown — the demo pages carry the demo
+ * texts, which nobody else needs. `React.lazy` rather than a route `lazy`: that one would make
+ * the router wait for the chunk before the first render (and want a `HydrateFallback`).
+ */
+function lazyPage(load: () => Promise<ComponentType>): ComponentType {
+  const Page = lazy(async () => ({ default: await load() }));
+  return function LazyPage() {
+    return (
+      <Suspense
+        fallback={
+          <p role="status" className="text-center text-fg-subtle">
+            {t('common.loading')}
+          </p>
+        }
+      >
+        <Page />
+      </Suspense>
+    );
+  };
+}
+
+const DemoListPage = lazyPage(async () => (await import('../pages/DemoListPage')).DemoListPage);
+const DemoPage = lazyPage(async () => (await import('../pages/DemoPage')).DemoPage);
 
 /** Exported for tests, which mount the same tree in a memory router. */
 export const routes: RouteObject[] = [
   {
     Component: RootLayout,
     children: [
+      // Public: the landing page (signed-in users go on to the app), sign-in and the demo.
+      { index: true, Component: HomeRoute },
       { path: 'login', Component: LoginPage },
+      { path: 'demo', Component: DemoListPage },
+      { path: 'demo/:id', Component: DemoPage },
       {
         // Everything inside needs a signed-in, allowed user.
         Component: RequireAuth,
         children: [
-          { index: true, Component: HomePage },
+          { path: 'transcribe', Component: TranscribePage },
           { path: 'admin', Component: RequireAdmin },
         ],
       },

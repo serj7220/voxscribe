@@ -42,13 +42,13 @@ describe('LoginPage', () => {
       'GET /api/auth/providers': () => Response.json(providers),
     });
 
-    renderLogin('/login?returnTo=%2F%3Fextraction%3Dserver');
+    renderLogin('/login?returnTo=%2Ftranscribe%3Fextraction%3Dserver');
 
     expect((await link('Sign in')).getAttribute('href')).toBe(
-      `/api/auth/login/oidc?returnTo=${encodeURIComponent('/?extraction=server')}`,
+      `/api/auth/login/oidc?returnTo=${encodeURIComponent('/transcribe?extraction=server')}`,
     );
     expect((await link('Create account')).getAttribute('href')).toBe(
-      '/api/auth/login/oidc?returnTo=%2F%3Fextraction%3Dserver&intent=signup',
+      '/api/auth/login/oidc?returnTo=%2Ftranscribe%3Fextraction%3Dserver&intent=signup',
     );
     expect(screen.getByText(/secure page of Auth0/)).toBeDefined();
     expect(screen.queryByText(/dev login/i)).toBeNull();
@@ -186,7 +186,7 @@ describe('LoginPage', () => {
         return Response.json(me);
       },
     });
-    const { location } = renderLogin('/login?returnTo=%2F%3Fextraction%3Dserver');
+    const { location } = renderLogin('/login?returnTo=%2Ftranscribe%3Fextraction%3Dserver');
 
     fireEvent.change(await screen.findByLabelText('Email'), {
       target: { value: 'ada@example.com' },
@@ -195,7 +195,7 @@ describe('LoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('heading', { name: 'VoxScribe', level: 1 })).toBeDefined();
-    expect(location()).toBe('/?extraction=server');
+    expect(location()).toBe('/transcribe?extraction=server');
     expect(calledRoutes(fetchMock)).toContain('POST /api/auth/dev-login');
   });
 
@@ -220,9 +220,9 @@ describe('LoginPage', () => {
       'GET /api/auth/providers': () => Response.json(providers),
     });
 
-    const { location } = renderLogin('/login?returnTo=%2F%3Fextraction%3Dserver');
+    const { location } = renderLogin('/login?returnTo=%2Ftranscribe%3Fextraction%3Dserver');
 
     expect(await screen.findByRole('heading', { name: 'VoxScribe', level: 1 })).toBeDefined();
-    expect(location()).toBe('/?extraction=server');
+    expect(location()).toBe('/transcribe?extraction=server');
   });
 });

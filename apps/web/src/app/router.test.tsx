@@ -4,6 +4,7 @@ import type { MeResponse, Quota } from '@voxscribe/shared';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEMO_EXAMPLES } from '../demo/examples';
 import { leaveApp } from '../features/auth/leave-app';
 import { probeDuration } from '../features/media/probe-duration';
 import { ada, admin, calledRoutes, eve, installFakeApi } from '../test/fake-api';
@@ -54,27 +55,29 @@ describe('route guard', () => {
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
 
-    const { location } = renderApp('/?extraction=server');
+    const { location } = renderApp('/transcribe?extraction=server');
 
     await loginHeading();
-    expect(location()).toBe(`/login?returnTo=${encodeURIComponent('/?extraction=server')}`);
+    expect(location()).toBe(
+      `/login?returnTo=${encodeURIComponent('/transcribe?extraction=server')}`,
+    );
   });
 
   it('shows a signed-in user who is not allowed who they are, at the page they asked for', async () => {
     installFakeApi({ 'GET /api/me': signedIn({ user: eve }) });
 
-    const { location } = renderApp('/');
+    const { location } = renderApp('/transcribe');
 
     expect(await screen.findByRole('heading', { name: 'No access yet' })).toBeDefined();
     expect(screen.getByText('eve@example.com')).toBeDefined();
-    expect(location()).toBe('/');
+    expect(location()).toBe('/transcribe');
     expect(screen.queryByRole('heading', { name: 'VoxScribe', level: 1 })).toBeNull();
   });
 
   it('lets an allowed user in', async () => {
     installFakeApi({ 'GET /api/me': signedIn({ user: ada, quota }) });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     await homeHeading();
   });
@@ -85,7 +88,7 @@ describe('route guard', () => {
         Response.json({ error: { code: 'INTERNAL_ERROR', message: 'x' } }, { status: 500 }),
     });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
     api['GET /api/me'] = signedIn({ user: ada, quota });
@@ -99,7 +102,7 @@ describe('header', () => {
   it('shows the user and the minutes left today', async () => {
     installFakeApi({ 'GET /api/me': signedIn({ user: ada, quota }) });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     expect(await screen.findByText('Ada Lovelace')).toBeDefined();
     expect(screen.getByText('Today: 8 of 30 min left')).toBeDefined();
@@ -113,7 +116,7 @@ describe('header', () => {
       }),
     });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     expect(await screen.findByText('Today: 7.5 of 30 min left')).toBeDefined();
   });
@@ -126,7 +129,7 @@ describe('header', () => {
       }),
     });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     expect(await screen.findByText('Root')).toBeDefined();
     expect(screen.queryByText(/^Today:/)).toBeNull();
@@ -138,7 +141,7 @@ describe('header', () => {
       'POST /api/auth/logout': () => Response.json({ redirectTo: '/login' }),
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
-    const { location } = renderApp('/');
+    const { location } = renderApp('/transcribe');
     await homeHeading();
     api['GET /api/me'] = anonymous;
 
@@ -157,7 +160,7 @@ describe('header', () => {
       'GET /api/me': signedIn({ user: ada, quota }),
       'POST /api/auth/logout': () => Response.json({ redirectTo: idpLogout }),
     });
-    renderApp('/');
+    renderApp('/transcribe');
     await homeHeading();
     api['GET /api/me'] = anonymous;
 
@@ -176,7 +179,7 @@ describe('header', () => {
       'POST /api/auth/logout': () => Response.json({ redirectTo: '/login' }),
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
-    const { location } = renderApp('/');
+    const { location } = renderApp('/transcribe');
     api['GET /api/me'] = anonymous;
 
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with another account' }));
@@ -190,7 +193,7 @@ describe('site shell', () => {
   it('shows the sections to an allowed user, the admin page only to admins', async () => {
     installFakeApi({ 'GET /api/me': signedIn({ user: ada, quota }) });
 
-    renderApp('/');
+    renderApp('/transcribe');
     await homeHeading();
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
@@ -202,10 +205,12 @@ describe('site shell', () => {
   it('shows the admin page link to an admin', async () => {
     installFakeApi({ 'GET /api/me': signedIn({ user: admin, quota }) });
 
-    renderApp('/');
+    renderApp('/transcribe');
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/admin');
+    expect((await within(nav).findByRole('link', { name: 'Admin' })).getAttribute('href')).toBe(
+      '/admin',
+    );
   });
 
   it('offers a visitor on a public page to sign in, without the app sections', async () => {
@@ -215,7 +220,9 @@ describe('site shell', () => {
 
     const signIn = await screen.findByRole('link', { name: 'Sign in' });
     expect(signIn.getAttribute('href')).toBe('/login');
-    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Demo' }).getAttribute('href')).toBe('/demo');
+    expect(within(nav).queryByRole('link', { name: 'Transcribe' })).toBeNull();
   });
 
   it('links the legal pages and shows which build of the API is live', async () => {
@@ -245,13 +252,87 @@ describe('site shell', () => {
   });
 });
 
+describe('landing page', () => {
+  it('shows a visitor what VoxScribe does, with the demo and sign-in', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    const { location } = renderApp('/');
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Transcripts, translations and summaries of any recording',
+        level: 1,
+      }),
+    ).toBeDefined();
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('link', { name: 'See a demo' }).getAttribute('href')).toBe(
+      '/demo',
+    );
+    expect(within(main).getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/login');
+    // The limits are the app's own: 60 minutes from `/api/config`, 500 MB from the constants.
+    expect(within(main).getByText(/up to 60 minutes and 500 MB/)).toBeDefined();
+    expect(location()).toBe('/');
+  });
+
+  it.each([
+    ['an allowed user', ada],
+    ['a user without access', eve],
+  ])('sends %s on to the app', async (_who, user) => {
+    installFakeApi({ 'GET /api/me': signedIn({ user, quota }) });
+
+    const { location } = renderApp('/');
+
+    await vi.waitFor(() => {
+      expect(location()).toBe('/transcribe');
+    });
+  });
+});
+
+describe('demo', () => {
+  const first = DEMO_EXAMPLES[0];
+
+  it('lists the examples without signing in', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp('/demo');
+
+    const list = await screen.findByRole('list', { name: 'Demo examples' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(DEMO_EXAMPLES.length);
+    expect(screen.getByText('Demo — sign in to process your own files.')).toBeDefined();
+  });
+
+  it('shows an example as a result, with its source and without "Summarize"', async () => {
+    if (!first) {
+      throw new Error('No demo examples');
+    }
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp(`/demo/${first.id}`);
+
+    expect(await screen.findByRole('heading', { name: first.title, level: 1 })).toBeDefined();
+    expect(screen.getByRole('link', { name: first.recording.name }).getAttribute('href')).toBe(
+      first.recording.url,
+    );
+    expect(screen.getByRole('article')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Summarize' })).toBeNull();
+  });
+
+  it('answers an unknown example with "Page not found"', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp('/demo/no-such-demo');
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined();
+  });
+});
+
 describe('an expired session', () => {
   it('goes back to the login page when the API answers 401 during a job', async () => {
     const { routes: api } = installFakeApi({
       'GET /api/me': signedIn({ user: ada, quota }),
       'GET /api/auth/providers': () => Response.json({ providers: [] }),
     });
-    const { location } = renderApp('/');
+    const { location } = renderApp('/transcribe');
     await homeHeading();
 
     fireEvent.change(screen.getByLabelText(/audio or video file/i), {
