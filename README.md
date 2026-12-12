@@ -159,7 +159,7 @@ Out of the box `.env` uses **fake** providers for both steps: no API keys, no ne
 The fake transcript describes the uploaded file and the language it was asked for; the fake
 translation or summary is `[fake] ` followed by the prompt that would have been sent to Claude.
 Automated tests and CI use the same fakes. Set `FAKE_DELAY_MS=2000` to slow the fakes down and watch
-the stages go by; open http://localhost:5173/?extraction=server (development only) to skip browser
+the stages go by; open http://localhost:5173/transcribe?extraction=server (development only) to skip browser
 extraction and try the server fallback.
 
 ### Real AI providers

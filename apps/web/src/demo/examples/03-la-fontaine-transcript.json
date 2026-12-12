@@ -1,0 +1,20 @@
+{
+  "id": "la-fontaine-transcript",
+  "title": "Le Corbeau et le Renard",
+  "description": "Jean de La Fontaine's fable of the crow and the fox, read in French for LibriVox and transcribed with the language detected automatically.",
+  "durationSec": 98.6,
+  "recording": {
+    "name": "Jean de La Fontaine, Fables, livre 1: Le Corbeau et le Renard, read by Jean Lambert (LibriVox)",
+    "url": "https://archive.org/details/fables_de_la_fontaine_01_jl_0809_librivox",
+    "licence": "Public domain (LibriVox)"
+  },
+  "result": {
+    "sourceLang": "auto",
+    "transcript": "Le Corbeau et le Renard. Fable II du Livre Ier des Fables de Jean de La Fontaine. Un enregistrement de Jean Lambert pour LibriVox.org. Le Corbeau et le Renard. Maître Corbeau, sur un arbre perché, tenait en son bec un fromage. Maître Renard, par l'odeur alléché, lui teindit à peu près ce langage. Hé! bonjour, Monsieur du Corbeau! Que vous êtes joli! Que vous me semblez beau! Sans mentir, si votre ramage se rapporte à votre plumage, vous êtes le phénix des hôtes de ces bois. À ces mots, le Corbeau ne se sent pas de joie, et pour montrer sa belle voix, il ouvre un large bec, laisse tomber sa proie. Le Renard s'en saisit et dit, « Mon bon Monsieur, apprenez que tout flatteur vit aux dépens de celui qui l'écoute. Cette leçon vaut bien un fromage, sans doute. » Le Corbeau, honteux et confus, jura, mais un peu tard, qu'on ne le lui prendrait plus. Fin de Le Corbeau et le Renard, fable deuxième du Livre premier des Fables de La Fontaine. Cet enregistrement appartient au domaine public.",
+    "processingMs": 3218,
+    "mode": "transcript",
+    "models": {
+      "transcription": "gpt-4o-transcribe"
+    }
+  }
+}

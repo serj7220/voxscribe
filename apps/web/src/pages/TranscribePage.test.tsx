@@ -15,7 +15,7 @@ import { configQueryKey } from '../api/config';
 import { formatResetTime } from '../features/auth/quota';
 import { probeDuration } from '../features/media/probe-duration';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
-import { HomePage } from './HomePage';
+import { TranscribePage } from './TranscribePage';
 
 // jsdom never loads media metadata; the probe itself has its own tests.
 vi.mock('../features/media/probe-duration', () => ({ probeDuration: vi.fn() }));
@@ -38,7 +38,7 @@ const plentyOfMinutes: Quota = {
  * minutes of the signed-in user (`/api/me`) — the page sits behind the route guard, so there
  * always is one.
  */
-function renderHomePage({
+function renderTranscribePage({
   config = { maxMediaDurationSec: 3600 },
   quota = plentyOfMinutes,
 }: { config?: ConfigResponse | 'fetch'; quota?: Quota } = {}) {
@@ -60,7 +60,7 @@ function renderHomePage({
   // jsdom can't run ffmpeg.wasm; the browser-extraction decisions have their own tests.
   return render(
     <QueryClientProvider client={queryClient}>
-      <HomePage canExtractInBrowser={false} />
+      <TranscribePage canExtractInBrowser={false} />
     </QueryClientProvider>,
   );
 }
@@ -153,9 +153,9 @@ beforeEach(() => {
   probeMock.mockResolvedValue(125);
 });
 
-describe('HomePage — form checks', () => {
+describe('TranscribePage — form checks', () => {
   it('rejects an unsupported file before uploading', async () => {
-    renderHomePage();
+    renderTranscribePage();
 
     chooseFile(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
 
@@ -166,7 +166,7 @@ describe('HomePage — form checks', () => {
   });
 
   it('rejects a file over the size limit before uploading and names the limit', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const big = mp3();
     Object.defineProperty(big, 'size', { value: 101 * 1024 * 1024 });
 
@@ -181,7 +181,7 @@ describe('HomePage — form checks', () => {
 
   it('rejects a recording over the duration limit as soon as it is chosen', async () => {
     probeMock.mockResolvedValue(61 * 60);
-    renderHomePage();
+    renderTranscribePage();
 
     chooseFile(mp3());
 
@@ -195,7 +195,7 @@ describe('HomePage — form checks', () => {
 
   it('applies the server’s lower duration limit and names it', async () => {
     probeMock.mockResolvedValue(125);
-    renderHomePage({ config: { maxMediaDurationSec: 60 } });
+    renderTranscribePage({ config: { maxMediaDurationSec: 60 } });
 
     chooseFile(mp3());
 
@@ -217,7 +217,7 @@ describe('HomePage — form checks', () => {
       ),
     );
     probeMock.mockResolvedValue(125);
-    renderHomePage({ config: 'fetch' });
+    renderTranscribePage({ config: 'fetch' });
 
     chooseFile(mp3());
     await vi.waitFor(() => {
@@ -240,7 +240,7 @@ describe('HomePage — form checks', () => {
       'fetch',
       vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
     );
-    renderHomePage({ config: 'fetch' });
+    renderTranscribePage({ config: 'fetch' });
 
     await submit();
 
@@ -249,7 +249,7 @@ describe('HomePage — form checks', () => {
 
   it('accepts a recording whose duration the browser cannot read', async () => {
     probeMock.mockResolvedValue(undefined);
-    renderHomePage();
+    renderTranscribePage();
 
     await submit();
 
@@ -263,7 +263,7 @@ describe('HomePage — form checks', () => {
         answer = resolve;
       }),
     );
-    renderHomePage();
+    renderTranscribePage();
 
     chooseFile(mp3());
 
@@ -277,15 +277,15 @@ describe('HomePage — form checks', () => {
   });
 
   it('keeps the button disabled until a file is chosen', () => {
-    renderHomePage();
+    renderTranscribePage();
 
     expect(submitButton().disabled).toBe(true);
   });
 });
 
-describe('HomePage — a job from upload to result', () => {
+describe('TranscribePage — a job from upload to result', () => {
   it('uploads the file as a job, follows its events and shows the transcript', async () => {
-    renderHomePage();
+    renderTranscribePage();
 
     const xhr = await submit();
     const source = await acceptUpload(xhr);
@@ -305,7 +305,7 @@ describe('HomePage — a job from upload to result', () => {
   });
 
   it('shows the stages of a translation in order, with the chunk count', async () => {
-    renderHomePage();
+    renderTranscribePage();
     chooseMode('Translation');
     selectLanguage('Translate into', 'de');
 
@@ -346,7 +346,7 @@ describe('HomePage — a job from upload to result', () => {
   });
 
   it('disables the form while the job runs', async () => {
-    renderHomePage();
+    renderTranscribePage();
 
     await submit();
 
@@ -365,7 +365,7 @@ describe('HomePage — a job from upload to result', () => {
     ],
     ['Summary', { sourceLang: 'de', mode: 'summary', targetLang: 'uk', extraction: 'none' }],
   ] as const)('sends the right fields in %s mode', async (modeName, expected) => {
-    renderHomePage();
+    renderTranscribePage();
     chooseMode(modeName);
     if (modeName !== 'Transcript') {
       selectLanguage('Spoken language', 'de');
@@ -382,11 +382,11 @@ describe('HomePage — a job from upload to result', () => {
   });
 });
 
-describe('HomePage — cancel', () => {
+describe('TranscribePage — cancel', () => {
   it('cancels during the upload: aborts it and calls nothing else', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    renderHomePage();
+    renderTranscribePage();
     const xhr = await submit();
 
     fireEvent.click(cancelButton());
@@ -401,7 +401,7 @@ describe('HomePage — cancel', () => {
   it('cancels a running job with DELETE and shows the cancel', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal('fetch', fetchMock);
-    renderHomePage();
+    renderTranscribePage();
     const source = await acceptUpload(await submit());
     emit(source, { type: 'snapshot', job: pending }, { type: 'stage', stage: 'transcribing' });
 
@@ -416,7 +416,7 @@ describe('HomePage — cancel', () => {
   });
 
   it('closes the event stream when the page unmounts', async () => {
-    const { unmount } = renderHomePage();
+    const { unmount } = renderTranscribePage();
     const source = await acceptUpload(await submit());
 
     unmount();
@@ -425,9 +425,9 @@ describe('HomePage — cancel', () => {
   });
 });
 
-describe('HomePage — errors', () => {
+describe('TranscribePage — errors', () => {
   it('shows a friendly message for a failed job', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const source = await acceptUpload(await submit());
 
     emit(
@@ -443,7 +443,7 @@ describe('HomePage — errors', () => {
   });
 
   it('asks to upload again when a deploy cut the job off', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const source = await acceptUpload(await submit());
 
     emit(
@@ -461,7 +461,7 @@ describe('HomePage — errors', () => {
 
   it('names the server’s own limit when it refuses a recording as too long', async () => {
     probeMock.mockResolvedValue(undefined);
-    renderHomePage({ config: { maxMediaDurationSec: 1800 } });
+    renderTranscribePage({ config: { maxMediaDurationSec: 1800 } });
     const source = await acceptUpload(await submit());
 
     emit(
@@ -476,7 +476,7 @@ describe('HomePage — errors', () => {
   });
 
   it('shows a friendly message when the upload is refused', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const xhr = await submit();
 
     act(() => {
@@ -487,7 +487,7 @@ describe('HomePage — errors', () => {
   });
 
   it('shows a friendly message when the server is unreachable', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const xhr = await submit();
 
     act(() => {
@@ -498,10 +498,10 @@ describe('HomePage — errors', () => {
   });
 });
 
-describe('HomePage — quota', () => {
+describe('TranscribePage — quota', () => {
   it('refuses a recording longer than the minutes left before uploading anything', async () => {
     probeMock.mockResolvedValue(125);
-    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
+    renderTranscribePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
 
     chooseFile(mp3());
     await waitForSubmitEnabled();
@@ -517,7 +517,7 @@ describe('HomePage — quota', () => {
 
   it('refuses any recording when no minutes are left, even of unknown length', async () => {
     probeMock.mockResolvedValue(undefined);
-    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 30, remainingTodayMin: 0 } });
+    renderTranscribePage({ quota: { ...plentyOfMinutes, usedTodayMin: 30, remainingTodayMin: 0 } });
 
     chooseFile(mp3());
     await waitForSubmitEnabled();
@@ -530,7 +530,7 @@ describe('HomePage — quota', () => {
   it('leaves a recording within the rounding of the quota to the server', async () => {
     // 1 min shown may be up to 1 min 5 s on the server.
     probeMock.mockResolvedValue(64);
-    renderHomePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
+    renderTranscribePage({ quota: { ...plentyOfMinutes, usedTodayMin: 29, remainingTodayMin: 1 } });
 
     await submit();
 
@@ -539,7 +539,7 @@ describe('HomePage — quota', () => {
 
   it('does not limit a user without a quota', async () => {
     probeMock.mockResolvedValue(59 * 60);
-    renderHomePage({
+    renderTranscribePage({
       quota: { dailyLimitMin: null, usedTodayMin: 0, remainingTodayMin: null, resetsAt: RESETS_AT },
     });
 
@@ -547,7 +547,7 @@ describe('HomePage — quota', () => {
   });
 
   it('says when the minutes reset when the server refuses the job for the quota', async () => {
-    renderHomePage();
+    renderTranscribePage();
     const source = await acceptUpload(await submit());
 
     emit(
@@ -564,9 +564,9 @@ describe('HomePage — quota', () => {
   });
 });
 
-describe('HomePage — modes and languages', () => {
+describe('TranscribePage — modes and languages', () => {
   it('hides the target language in transcript mode and shows it otherwise', () => {
-    renderHomePage();
+    renderTranscribePage();
 
     expect(screen.queryByLabelText('Translate into')).toBeNull();
     chooseMode('Translation');
@@ -578,7 +578,7 @@ describe('HomePage — modes and languages', () => {
   });
 
   it('labels the submit button by mode', () => {
-    renderHomePage();
+    renderTranscribePage();
 
     chooseMode('Translation');
     expect(submitButton().textContent).toBe('Translate');
@@ -587,7 +587,7 @@ describe('HomePage — modes and languages', () => {
   });
 
   it('blocks a translation into the source language and sends nothing', async () => {
-    renderHomePage();
+    renderTranscribePage();
 
     chooseFile(mp3());
     chooseMode('Translation');
@@ -612,7 +612,7 @@ describe('HomePage — modes and languages', () => {
       usage: { llmInputTokens: 50, llmOutputTokens: 10 },
       processingMs: 2000,
     };
-    renderHomePage();
+    renderTranscribePage();
     chooseMode('Translation');
     selectLanguage('Translate into', 'de');
 

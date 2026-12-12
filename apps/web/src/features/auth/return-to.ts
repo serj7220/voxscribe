@@ -17,7 +17,12 @@ export function safeReturnTo(value: string | null): string {
   return value;
 }
 
-/** `/login?returnTo=…` for the page the user is on now. */
+/**
+ * `/login?returnTo=…` for the page the user is on now. The start pages need no `returnTo`: after
+ * sign-in `/` leads to `/transcribe` anyway.
+ */
 export function getLoginPath(returnTo: string): string {
-  return returnTo === '/' ? '/login' : `/login?${new URLSearchParams({ returnTo }).toString()}`;
+  return returnTo === '/' || returnTo === '/transcribe'
+    ? '/login'
+    : `/login?${new URLSearchParams({ returnTo }).toString()}`;
 }

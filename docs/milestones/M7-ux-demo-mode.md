@@ -172,6 +172,17 @@ name inside a prompt's "Target language" line); and the language-detection test 
 - Dependencies named here (`react-dropzone`, `idb-keyval`, `vitest-axe`) are vetted in their phases;
   `vitest-axe` may be replaced by `axe-core` with a small matcher if it turns out unmaintained.
 
+## Agreed changes (2026-12-12, Phase 2)
+
+- **Routes:** the transcribe page moves to `/transcribe` (`RequireAuth`); `/` is the landing page for anonymous
+  visitors and redirects signed-in users to `/transcribe`. `/demo` and `/demo/:id` are public.
+- **The three demos:** an English talk → summary in German, an English text → full translation into Spanish, a
+  French recording → transcript (the original language, detected automatically) — together they show all three
+  modes. Excerpts of 2–4 minutes.
+- **Fixtures:** the developer picks and downloads the recordings; Claude Code runs
+  `apps/api/scripts/make-demo-fixture.ts` with the real keys from `.env` (about $0.10 in all) after the developer's
+  go; the developer reviews the texts before they are committed.
+
 ## Phase 1 notes (as built)
 
 - **Tokens:** semantic colour names only (`canvas`, `surface`, `subtle`, `muted`, `fg`, `fg-muted`, `fg-subtle`,
@@ -187,6 +198,21 @@ name inside a prompt's "Target language" line); and the language-detection test 
 - **Header:** the "Admin" link moved from the user menu into the main navigation. **Footer:** "Privacy" and "Terms"
   lead to "Page not found" until Phase 6.
 - **API badge** (now in the footer): `API ok · <short commit>`; the version only when there is no commit (dev).
+
+## Phase 2 notes (as built)
+
+- **Routes:** `HomePage` renamed to `TranscribePage` (`/transcribe`); `HomeRoute` at `/` waits for `me`, then shows
+  the landing page or redirects any signed-in user. `getLoginPath` adds no `returnTo` for `/` and `/transcribe`
+  (sign-in leads there anyway). The header's "Demo" link is shown to everyone.
+- **Demo pages** are `React.lazy` chunks (`lazyPage` in `router.tsx`); the fixture texts are only in the demo chunk
+  (6 kB gzip), not in the main bundle. `ResultView` got `jobId?` (no job → no "Summarize") and `focusOnShow`.
+- **Landing privacy line** says what is true today: files are deleted when processing ends, results stay in the
+  server's memory for a short while and are never written to disk (the spec's "files are not stored").
+- **Fixtures (2026-12-12, real providers):** JFK 4:00 excerpt → summary de (14.9 s, 1155 → 568 tokens); Gettysburg,
+  1914 Victor record from the LoC National Jukebox (public domain in the US since 2022 — published before 1923) →
+  translation es (16.8 s, 970 → 966 tokens); La Fontaine, LibriVox → transcript, auto-detected French (3.2 s).
+  Recognition mistakes are kept as they came out ("For score", "Tyrus", "lui teindit") — the demo shows the real
+  app. Sources and commands: `apps/web/src/demo/README.md`.
 
 ---
 
@@ -216,3 +242,5 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `deploy.yml`) when the repository goes public — without it the footer has no GitHub link.
 - Phase 7: input and select borders (`border-strong`) are below 3:1 against the surface (WCAG 1.4.11 for
   component boundaries) — decide whether to darken them; the header wraps into two rows at 360 px — check.
+- Phase 5: the demo banner offers "Sign in" to a signed-in user without access too (it leads back to "No access
+  yet"); once "Request access" exists, point such users there.

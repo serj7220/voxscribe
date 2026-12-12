@@ -1,0 +1,27 @@
+{
+  "id": "moon-speech-summary",
+  "title": "We choose to go to the Moon",
+  "description": "Four minutes of John F. Kennedy's 1962 speech on the space effort at Rice University, summarized in German.",
+  "durationSec": 240,
+  "recording": {
+    "name": "John F. Kennedy, address at Rice University, Houston, 12 September 1962 (excerpt 7:30–11:30)",
+    "url": "https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg",
+    "licence": "Public domain (work of the US federal government)"
+  },
+  "result": {
+    "sourceLang": "en",
+    "transcript": "...for a new, terrifying theater of war. I do not say that we should or will go unprotected against the hostile misuse of space any more than we go unprotected against the hostile use of land or sea. But I do say that space can be explored and mastered without feeding the fires of war, without repeating the mistakes that man has made in extending his writ around this globe of ours. There is no strife, no prejudice, no national conflict in outer space as yet. Its hazards are hostile to us all. Its conquest deserves the best of all mankind, and its opportunity for peaceful cooperation may never come again. But why some say the moon? Why choose this as our goal? And they may well ask, why climb the highest mountain? Why, 35 years ago, fly the Atlantic? Why does Rice play Texas? We choose to go to the moon. We choose to go to the moon. We choose to go to the moon in this decade and do the other things, not because they are easy, but because they are hard. Because that goal will serve to organize and measure the best of our energies and skills. Because that challenge is one that we're willing to accept, one we are unwilling to postpone, and one we intend to win, and the others too. It is for these reasons that I regard the decision last year to shift our efforts in space from low to high gear as among the most important decisions that will be made during my incumbency in the office of the presidency. In the last 24 hours, we have seen facilities now being created for the greatest and most complex exploration in man's history. We have felt the ground shake and the air shattered by the testing of a Saturn C-1 booster rocket, many times as powerful as the Atlas which launched John Glenn, generating power equivalence to 10,000 automobiles with their accelerator on the floor. We have seen the site where five F-1 rocket engines, each one as powerful as all engines of the Saturn combined, will be clustered together to make the advanced Saturn missile. Assembled in a new building to be built at Cape Canaveral, as tall as a 48-story structure, as wide as a city block, and as long as two lengths of this field. Within these last 19 months, at least 45 satellites have circled the Earth. Some 40 of them were made in the United States of America, and they were far more sophisticated and supplied far more knowledge to the people of the world than those of the Soviet Union. The Mariner spacecraft... The Mariner spacecraft now on its way to Venus is the most intricate instrument in the history of space science. The accuracy of that shot is comparable to firing a missile from Cape Canaveral and dropping it in this stadium between the 40-yard lines. Transit satellites are helping our ships at sea to steer a safer course. Tyrus satellites have given us unprecedented warnings of...",
+    "processingMs": 14898,
+    "mode": "summary",
+    "targetLang": "de",
+    "output": "Die Rede (bekannt als Kennedys \"Moon Speech\") begründet, warum die USA das Weltraumrennen und insbesondere die Mondlandung in diesem Jahrzehnt anstreben, trotz der Schwierigkeit dieses Ziels.\n\n- Der Weltraum soll friedlich erforscht werden, ohne die Fehler kriegerischer Konflikte auf der Erde zu wiederholen.\n- Berühmtes Zitat: Man geht zum Mond nicht, weil es leicht ist, sondern weil es schwer ist – als Herausforderung zur Mobilisierung der besten Kräfte und Fähigkeiten.\n- Die Entscheidung, das US-Raumfahrtprogramm zu beschleunigen, wird als eine der wichtigsten Entscheidungen der Präsidentschaft bezeichnet.\n- Neue Anlagen werden gebaut, darunter die Saturn-C-1-Trägerrakete und ein Gebäude für den Saturn-Raketenverbund mit fünf F-1-Triebwerken, so groß wie ein 48-stöckiges Gebäude.\n- In den letzten 19 Monaten wurden 45 Satelliten ins All geschickt, davon 40 aus den USA, technisch fortschrittlicher als sowjetische.\n- Die Raumsonde Mariner auf dem Weg zur Venus gilt als bislang präzisestes wissenschaftliches Instrument im Weltraum.\n- Transit- und Tyrus-Satelliten verbessern bereits die Sicherheit der Schifffahrt und liefern Wetterwarnungen.",
+    "models": {
+      "transcription": "gpt-4o-transcribe",
+      "llm": "claude-sonnet-5"
+    },
+    "usage": {
+      "llmInputTokens": 1155,
+      "llmOutputTokens": 568
+    }
+  }
+}

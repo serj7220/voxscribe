@@ -11,7 +11,8 @@ const navLinkClass =
   'rounded-control px-3 py-1.5 text-sm font-medium text-fg-muted hover:bg-subtle hover:text-fg aria-[current=page]:bg-subtle aria-[current=page]:text-fg';
 
 /**
- * Logo, the app's sections (for users who may use them), the theme and the account. Signed-out
+ * Logo, the sections (the app's only for users who may use them, the demo for everyone), the
+ * theme and the account. Signed-out
  * visitors get "Sign in" instead of the account — except on the sign-in page itself.
  */
 export function SiteHeader() {
@@ -27,24 +28,29 @@ export function SiteHeader() {
           {t('app.name')}
         </Link>
 
-        {user?.allowed && (
-          <nav aria-label={t('nav.label')}>
-            <ul className="flex items-center gap-1">
+        <nav aria-label={t('nav.label')}>
+          <ul className="flex items-center gap-1">
+            {user?.allowed && (
               <li>
-                <NavLink to="/" end className={navLinkClass}>
+                <NavLink to="/transcribe" className={navLinkClass}>
                   {t('nav.transcribe')}
                 </NavLink>
               </li>
-              {user.role === 'admin' && (
-                <li>
-                  <NavLink to="/admin" className={navLinkClass}>
-                    {t('nav.admin')}
-                  </NavLink>
-                </li>
-              )}
-            </ul>
-          </nav>
-        )}
+            )}
+            <li>
+              <NavLink to="/demo" className={navLinkClass}>
+                {t('nav.demo')}
+              </NavLink>
+            </li>
+            {user?.allowed && user.role === 'admin' && (
+              <li>
+                <NavLink to="/admin" className={navLinkClass}>
+                  {t('nav.admin')}
+                </NavLink>
+              </li>
+            )}
+          </ul>
+        </nav>
 
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <ThemeToggle />

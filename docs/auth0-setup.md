@@ -123,16 +123,16 @@ PowerShell: `Invoke-RestMethod https://<your domain>/.well-known/openid-configur
 
 ## 10. Manual check
 
-| #   | Scenario                                                             | Expected                                                                             |
-| --- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 1   | **Sign in** → Auth0 page → Continue with Google                      | Back in VoxScribe, signed in; header shows your name                                 |
-| 2   | **Create account** → email + password (an allowed email)             | Auth0 opens on the sign-up screen; verification email arrives                        |
-| 3   | Before clicking the link: back in VoxScribe                          | Login page: "Confirm your email first…", not signed in                               |
-| 4   | Click the link, then **Sign in** again                               | Signed in, no password asked: the Auth0 session from the sign-up is still on         |
-| 5   | **Sign out**, then **Sign in** (email + password account)            | Auth0 asks for the account again (no silent sign-in); no "log out?" prompt on logout |
-| 6   | Sign in with an email **not** in `ALLOWED_EMAILS`                    | "No access" page; **Sign in with another account** lets you switch                   |
-| 7   | Open `http://localhost:5173/?extraction=server` signed out → sign in | You come back to `/?extraction=server` (`returnTo`)                                  |
-| 8   | Google and email + password with the **same** email                  | Two Auth0 users, **one** daily quota (`/api/me` shows the same minutes used)         |
+| #   | Scenario                                                                       | Expected                                                                             |
+| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| 1   | **Sign in** → Auth0 page → Continue with Google                                | Back in VoxScribe, signed in; header shows your name                                 |
+| 2   | **Create account** → email + password (an allowed email)                       | Auth0 opens on the sign-up screen; verification email arrives                        |
+| 3   | Before clicking the link: back in VoxScribe                                    | Login page: "Confirm your email first…", not signed in                               |
+| 4   | Click the link, then **Sign in** again                                         | Signed in, no password asked: the Auth0 session from the sign-up is still on         |
+| 5   | **Sign out**, then **Sign in** (email + password account)                      | Auth0 asks for the account again (no silent sign-in); no "log out?" prompt on logout |
+| 6   | Sign in with an email **not** in `ALLOWED_EMAILS`                              | "No access" page; **Sign in with another account** lets you switch                   |
+| 7   | Open `http://localhost:5173/transcribe?extraction=server` signed out → sign in | You come back to `/transcribe?extraction=server` (`returnTo`)                        |
+| 8   | Google and email + password with the **same** email                            | Two Auth0 users, **one** daily quota (`/api/me` shows the same minutes used)         |
 
 On `localhost`, Auth0 shows an **"Authorize App"** screen ("… is requesting access to your …
 account") on **every** sign-in: a `localhost` callback URL can't prove which application it

@@ -22,9 +22,17 @@ function metaLine(result: TranscribeResponse): string {
 }
 
 export interface ResultViewProps {
-  /** The job the result belongs to — the summary is requested for it. */
-  jobId: string;
+  /**
+   * The job the result belongs to — the summary is requested for it. Without one (the demo)
+   * there is no "Summarize": nothing on the server to summarize.
+   */
+  jobId?: string;
   result: TranscribeResponse;
+  /**
+   * Move the focus to the result when it appears (default): right after a job, not on a page
+   * that opens with it (the demo), where it would skip what is above.
+   */
+  focusOnShow?: boolean;
 }
 
 /**
@@ -32,14 +40,16 @@ export interface ResultViewProps {
  * goes into a collapsible section below it. In transcript mode the transcript is the output.
  * A transcript or a translation can be summarized on top; a recording without speech can't.
  */
-export function ResultView({ jobId, result }: ResultViewProps) {
+export function ResultView({ jobId, result, focusOnShow = true }: ResultViewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Move focus to the new content: keyboard and screen reader users land on the result
   // instead of staying on the button. This replaces a live region for the success case.
   useEffect(() => {
-    headingRef.current?.focus();
-  }, [result]);
+    if (focusOnShow) {
+      headingRef.current?.focus();
+    }
+  }, [result, focusOnShow]);
 
   const heading =
     result.mode === 'transcript'
@@ -58,7 +68,7 @@ export function ResultView({ jobId, result }: ResultViewProps) {
       </div>
       <TextBlock text={mainText} />
 
-      {canSummarize && <SummaryPanel jobId={jobId} />}
+      {jobId !== undefined && canSummarize && <SummaryPanel jobId={jobId} />}
 
       {result.mode !== 'transcript' && (
         <details className="rounded-control border border-border px-4 py-2">
