@@ -7,7 +7,7 @@ Synchronous request, no languages, no video, no auth yet.
 **Branch:** `feature/m1-walking-skeleton` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
-run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
 
 **Cost rule:** automated tests and CI never call OpenAI. Real API calls happen only in the manual check
 of Phase 5.

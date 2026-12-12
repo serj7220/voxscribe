@@ -12,21 +12,21 @@ export function UsersTable() {
         Users
       </h2>
       {users.isError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-fg">
           {getAdminErrorMessage(users.error)}
         </p>
       ) : !users.data ? (
-        <p role="status" className="text-slate-500">
+        <p role="status" className="text-fg-subtle">
           Loading users…
         </p>
       ) : users.data.users.length === 0 ? (
-        <p className="text-slate-500">Nobody has used VoxScribe this month yet.</p>
+        <p className="text-fg-subtle">Nobody has used VoxScribe this month yet.</p>
       ) : (
         // Scrolls sideways on a phone instead of squeezing the columns.
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full text-sm">
             <caption className="sr-only">Usage per user in {users.data.month}</caption>
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="border-b border-border bg-subtle">
               <tr>
                 <th scope="col" className={thClass}>
                   Email
@@ -48,7 +48,7 @@ export function UsersTable() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-border">
               {users.data.users.map((user) => (
                 <tr key={user.email}>
                   <th scope="row" className={`${tdClass} text-left font-medium`}>

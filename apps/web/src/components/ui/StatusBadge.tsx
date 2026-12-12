@@ -1,25 +1,28 @@
+import { t } from '../../i18n/t';
+
 export type StatusBadgeProps =
   | { state: 'loading' }
   | { state: 'ok'; version: string; commit?: string | null }
   | { state: 'error'; message: string };
 
 const dotColor = {
-  loading: 'bg-slate-400 animate-pulse',
-  ok: 'bg-emerald-500',
-  error: 'bg-red-500',
+  loading: 'bg-fg-subtle animate-pulse motion-reduce:animate-none',
+  ok: 'bg-success',
+  error: 'bg-danger',
 } satisfies Record<StatusBadgeProps['state'], string>;
 
 function label(props: StatusBadgeProps): string {
   switch (props.state) {
     case 'loading':
-      return 'Checking API…';
+      return t('apiStatus.loading');
     case 'ok':
-      // 7 characters, like `git log --oneline`: enough to tell which deploy is live.
-      return props.commit
-        ? `API ok · v${props.version} · ${props.commit.slice(0, 7)}`
-        : `API ok · v${props.version}`;
+      // The commit tells which deploy is live (7 characters, like `git log --oneline`); the
+      // package version never changes (0.0.0), so it only stands in where there's no commit.
+      return t('apiStatus.ok', {
+        build: props.commit ? props.commit.slice(0, 7) : `v${props.version}`,
+      });
     case 'error':
-      return `API unavailable: ${props.message}`;
+      return t('apiStatus.error', { message: props.message });
   }
 }
 
@@ -27,7 +30,7 @@ export function StatusBadge(props: StatusBadgeProps) {
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-700"
+      className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-sm text-fg-muted"
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${dotColor[props.state]}`} />
       {label(props)}

@@ -1,0 +1,218 @@
+# M7 — UX & demo mode
+
+**Goal:** VoxScribe looks and feels like a finished product, and a stranger understands it in 10 seconds
+**without signing in**: a landing page, a public demo with real results, a polished upload → progress → result
+flow, local history, dark mode, mobile layout, accessibility, a privacy page, and a way to request access.
+
+**Branch:** `feature/m7-ux-demo-mode` → PR into `main`.
+
+Work in the phases below. **After each phase stop, show a short summary of what was created and why,
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
+
+**Rules:** tests and CI never call real providers. **No Cyrillic text anywhere in the repository** (code, docs,
+fixtures, tests) — the repo goes public in M9. The only exceptions: the `nativeName` values in the shared language
+list, which the language picker must show; test expectations and snapshots derived from them (the native
+name inside a prompt's "Target language" line); and the language-detection test samples in
+`apps/api/src/text/detect-language.test.ts`, which check Cyrillic languages. The UI is English-only in this milestone (i18n-ready, see Phase 6).
+
+---
+
+## Phase 1 — Design foundation
+
+- **Design tokens** in the Tailwind theme (CSS variables): colours (light + dark), radii, spacing, font sizes;
+  one accent colour; contrast at least WCAG AA for text.
+- **Dark mode:** follows the system by default; a toggle in the header (System / Light / Dark) stored in
+  `localStorage` (wrapped in try/catch); no flash of the wrong theme on load (inline script in `index.html` sets
+  the class before React mounts — explain it).
+- **Layout shell:** header (logo, nav, user menu / sign-in), main, footer (Privacy, Terms, GitHub link, version
+  from `/api/health`).
+- **Small UI kit** in `src/components/ui/`: `Button`, `Card`, `Alert`, `Badge`, `Spinner`, `Skeleton`,
+  `Dialog` (focus trap, Escape, returns focus). No component library — explain why (bundle size, control,
+  interview value), or propose Radix primitives for `Dialog` if a hand-rolled focus trap is too risky.
+- **Brand assets:** SVG logo + favicon set (`favicon.svg`, `apple-touch-icon.png`), `<meta name="description">`,
+  **Open Graph / Twitter card** tags and a 1200×630 OG image (the link preview on LinkedIn and in messengers).
+- **Remove Cyrillic** outside the exceptions above: test data in api/web/shared tests (replaced with
+  non-Cyrillic languages) and the quoted "ok" in the milestone specs (`docs/milestones/M*.md`).
+- Tests: theme toggle persists and applies the class; Dialog traps focus and closes on Escape.
+
+**Check:** `pnpm dev` — every existing page uses the shell; light/dark both readable; no theme flash on reload.
+
+## Phase 2 — Landing page and public demo
+
+- **Anonymous `/`** becomes a landing page: one-sentence value proposition, a 3-step "how it works"
+  (upload → transcribe → translate/summarise), supported languages and limits (60 min, sizes), privacy in one line
+  ("files are not stored"), two calls to action: **"See a demo"** and **"Sign in"**. Signed-in users still land on
+  the transcribe page.
+- **Demo mode** at `/demo` and `/demo/:id` — **no sign-in, no API calls, no AI costs**:
+  - 3–4 examples stored as static JSON fixtures in `apps/web/src/demo/` (validated with
+    `TranscribeResponseSchema`): e.g. an English talk → summary in German; English → full translation in Spanish;
+    a Spanish or French recording → English transcript.
+  - **Only public-domain or self-recorded audio** as the source (e.g. NASA audio, LibriVox public-domain
+    recordings); each example shows title, duration, source link and licence. **No audio files in the repo** —
+    link to the source instead.
+  - Target languages without Cyrillic (repo rule above).
+  - The demo result view reuses `ResultView` (same look as real results), with a clear "Demo — sign in to process
+    your own files" banner.
+  - `scripts/make-demo-fixture.ts` — a **manual** script (never in CI) that runs a local file through the real
+    pipeline with real keys and writes a fixture; document how it was used.
+- Tests: landing shows both CTAs for anonymous users; signed-in users are redirected to the app; every demo
+  fixture parses with the shared schema; `/demo/:unknown` → not-found page.
+
+**Check:** open the site in a private window — landing and all demos work without signing in.
+
+## Phase 3 — Upload experience
+
+- **Drag-and-drop** zone (`react-dropzone`) plus the file button; the whole zone is keyboard-accessible.
+- **File preview** before starting: name, size, type and **duration** (read locally from an `<audio>`/`<video>`
+  element's metadata; graceful fallback if unreadable); the limit messages from M3/M5 shown at this point.
+- Clear the selected file; replace it by dropping another.
+- Progress stepper polish: icons per stage, elapsed time, the cancel button always visible; on a phone the stepper
+  becomes vertical.
+- **Empty and error states** designed, not default text: network down, `API unavailable` during a deploy,
+  quota exceeded (shows when it resets), rate-limited.
+- Tests: drop a valid file → preview; drop an invalid type → message, nothing uploaded; duration shown from mocked
+  metadata; keyboard can open the file dialog.
+
+**Check:** the whole flow on desktop and in the browser's phone emulation.
+
+## Phase 4 — Results and local history
+
+- **Downloads:** `.txt` and `.md` for the output and the transcript (file name from the date + mode, never from the
+  uploaded file name), plus the existing copy buttons.
+- **Local history** of the last 20 results **in this browser only** (IndexedDB via a tiny wrapper such as
+  `idb-keyval`; explain why not `localStorage`: size limits and synchronous I/O):
+  - entry = date, mode, languages, duration, the texts; **no file name**
+  - list page `/history`, open an entry, delete one, **"Clear history"** (confirm dialog)
+  - a visible note: "Stored only in this browser. Not on our servers."
+  - storage errors (private mode, quota) never break the app — history just becomes unavailable with a note.
+- Tests (fake IndexedDB): keeps the newest 20; delete and clear; storage failure handled; downloads produce the
+  right content and file name.
+
+**Check:** process a file (fake providers), reload, find it in history; clear it.
+
+## Phase 5 — Request access
+
+- On the **NotAllowed** page: a **"Request access"** button (optional short note, max 300 chars, plain text).
+- `POST /api/access-requests` (signed in, not yet allowed; Origin check; rate limit 3/day per user): stores
+  `{ email, note, requestedAt }` as **pending** in `access.json` (M6 store); one pending request per email.
+- **Admin page:** a "Pending requests" list with **Approve** (adds to the allowlist, records an `access` audit
+  record) and **Dismiss**; a badge with the pending count.
+- The requester sees "Request sent" on the NotAllowed page and gets access on the next request after approval
+  (M6 per-request evaluation).
+- No email notifications in this milestone (Follow-up).
+- Tests: request stored once; approve → user allowed without re-login; dismiss → removed; non-admin can't approve;
+  note length and plain-text validation.
+
+**Check:** with dev-login: a non-allowed user requests access, the admin approves, the user can process.
+
+## Phase 6 — Privacy, terms, i18n-ready
+
+- **`/privacy`** (plain English, factual, short): what is processed and by whom (OpenAI for transcription,
+  Anthropic for translation/summary, Auth0 + Google for sign-in, Resend for emails, Cloudflare for delivery);
+  **uploaded files and texts are not stored on the server**; what the **audit log** keeps (no file names, no texts),
+  for how long (`AUDIT_RETENTION_MONTHS`) and who can see it; **local history stays in the browser**; cookies
+  (one session cookie, no tracking, no analytics); contact email; date of the last update.
+- **`/terms`**: a short "personal demo project, no guarantees, fair use, don't upload what you have no right to
+  process" page.
+- These pages are public and linked from the footer, the landing page and the sign-in page; the Google OAuth
+  branding links (`/privacy`, `/terms`) now resolve.
+- **i18n-ready:** all UI strings moved to one English message catalogue (`react-i18next` or a typed
+  `t()` helper — explain the choice); no locale switcher yet. Adding a language later = one new file.
+- Tests: privacy and terms render without sign-in; no hard-coded UI strings left in components (a simple lint rule
+  or test is enough — explain which).
+
+**Check:** `/privacy` and `/terms` open in a private window; the footer links work.
+
+## Phase 7 — Accessibility and responsive pass
+
+- Automated: `vitest-axe` (or `jest-axe`) checks on every page component; fix all violations.
+- Keyboard: every action reachable by Tab, visible focus ring, skip-to-content link, focus moves to the result and
+  to error messages.
+- Screen readers: landmarks, headings in order, `aria-live` for progress (already) and for history actions.
+- `prefers-reduced-motion` respected.
+- Responsive: 360 px wide phone, tablet, desktop — no horizontal scroll; tables on the admin page scroll inside
+  their container.
+- Tests: axe on every page; a keyboard-only test of the main flow.
+
+**Check:** axe tests green; a manual keyboard-only run through upload → result.
+
+## Phase 8 — Deploy, screenshots, docs
+
+- Deploy as usual (merge → CD). Nothing changes on the server: if `deploy/compose.yml` didn't change, no copy is needed
+  (say explicitly in the PR whether it changed).
+- **Manual production check (developer):** landing and demos in a private window; dark mode; phone (a real phone);
+  history; request-access → approve → access; privacy/terms reachable; the OG preview of `https://voxscribe.bytlab.org`
+  when the link is pasted into LinkedIn's post editor (don't publish the post).
+- Real **screenshots** for the README (landing, progress, result, admin) and a short **GIF** of the main flow,
+  stored under `docs/images/` (small, optimised).
+- `docs/adr/00NN-local-history-indexeddb.md` (or fold into a UX ADR): local-only history, IndexedDB, no file names.
+- `README.md` — features updated, screenshots in place, demo link; mark M7 as done.
+
+## Agreed changes (2026-12-12, before Phase 1)
+
+- **Cyrillic exceptions** widened (see "Rules"); the remaining Cyrillic is removed in Phase 1.
+- **Message catalogue from Phase 1:** a typed `t()` helper (no dependency) is created in Phase 1 and every new UI
+  string goes there at once; Phase 6 moves the older strings and adds the hard-coded-string check.
+- **`Dialog`** on the native `<dialog>` element (`showModal()`: inert background, Escape, top layer); own code only
+  for returning focus; a small `showModal`/`close` stub for jsdom in tests. No Radix.
+- **No theme flash** via a small blocking script `public/theme-init.js` in `<head>` instead of an inline script —
+  same effect, and the M8 CSP needs only `script-src 'self'` (no hash to keep in sync).
+- **GitHub link** in the footer from a build-time variable (`VITE_REPO_URL`); empty → no link. Set in CI when the
+  repo goes public (M9).
+- **Footer version:** `/api/health` reports `version: "0.0.0"`, so the footer shows the short commit (like the
+  `ApiStatus` badge). The health call is fine on public pages ("no API calls" in the demo means no job/AI calls).
+- **Demo `ResultView`:** the summary panel becomes optional (it calls `POST /api/jobs/:id/summary`); the demo
+  renders without it.
+- **Access requests (Phase 5):** `access.json` gets a `requests` list; the reader still accepts the current
+  `v: 1` file (production has one). The 3/day limit is in memory (resets on restart) — acceptable, "one pending
+  request per email" already stops spam.
+- **Fonts:** system font stack (no font files, nothing for the CSP).
+- **OG image and `apple-touch-icon`:** SVG sources in the repo, PNGs rendered once with headless Chrome and
+  committed (no image dependency); `og:image` uses the absolute production URL.
+- Dependencies named here (`react-dropzone`, `idb-keyval`, `vitest-axe`) are vetted in their phases;
+  `vitest-axe` may be replaced by `axe-core` with a small matcher if it turns out unmaintained.
+
+## Phase 1 notes (as built)
+
+- **Tokens:** semantic colour names only (`canvas`, `surface`, `subtle`, `muted`, `fg`, `fg-muted`, `fg-subtle`,
+  `border`, `border-strong`, `accent*`, `focus`, `danger*`, `success*`, `warning*`) as `--vx-*` variables, light in
+  `:root`, dark in `.dark`, mapped with `@theme inline`; radii `rounded-control` / `rounded-card`; spacing and font
+  sizes are Tailwind's own scales. Accent = indigo. `src/theme/tokens.test.ts` computes the WCAG contrast of every
+  text/background pair in use from `index.css` (both themes, AA 4.5:1; focus ring 3:1) — axe can't check colours in
+  jsdom. Every existing component moved to the tokens and the UI kit.
+- **Dialog test:** "traps focus and closes on Escape" can't be shown in jsdom (no top layer, no inert, no Escape
+  handling). The unit tests cover our part — `showModal` on open, `onClose` for a close by the browser (what Escape
+  does) and for a backdrop click but not for our own closing, focus back to the opener; the browser's part is
+  checked in a real browser when the first dialog is used (Phase 4) and by the M8 e2e tests.
+- **Header:** the "Admin" link moved from the user menu into the main navigation. **Footer:** "Privacy" and "Terms"
+  lead to "Page not found" until Phase 6.
+- **API badge** (now in the footer): `API ok · <short commit>`; the version only when there is no commit (dev).
+
+---
+
+## Definition of Done
+
+- [ ] Anonymous visitors see a landing page and 3–4 working demos without signing in or any API cost
+- [ ] Drag-and-drop upload with preview (incl. duration), designed error/empty states, mobile-friendly progress
+- [ ] Downloads and local history (browser only, no file names, clearable)
+- [ ] Request-access flow with approval on the admin page
+- [ ] `/privacy` and `/terms` published and linked; Google OAuth links resolve
+- [ ] Dark mode, axe-clean pages, keyboard-only flow, 360 px layout
+- [ ] No Cyrillic in the repository except the exceptions in "Rules"; UI strings in one catalogue
+- [ ] Screenshots and GIF in the README; CI green; production check done
+
+## Out of scope for M7
+
+Locale switcher and translations (only i18n-ready), email notifications for access requests, CSP and security
+headers (M8), Playwright e2e (M8), Lighthouse tuning (M8), analytics of any kind.
+
+## Follow-ups
+
+_(Claude Code: add ideas here instead of implementing them.)_
+
+- Email to the admin on a new access request (Resend) and to the user on approval.
+- Locales (e.g. Ukrainian) via the message catalogue.
+- M9: pass `VITE_REPO_URL` to the web image build (`ARG` in `apps/web/Dockerfile` + `build-args` in
+  `deploy.yml`) when the repository goes public — without it the footer has no GitHub link.
+- Phase 7: input and select borders (`border-strong`) are below 3:1 against the surface (WCAG 1.4.11 for
+  component boundaries) — decide whether to darken them; the header wraps into two rows at 360 px — check.

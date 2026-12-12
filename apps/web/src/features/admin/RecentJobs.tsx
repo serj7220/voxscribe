@@ -2,12 +2,12 @@ import { AccessEmailInputSchema, type JobAuditRecord } from '@voxscribe/shared';
 import { useId, useState } from 'react';
 
 import { type AdminJobsFilters, useAdminJobsQuery } from '../../api/admin';
+import { Button } from '../../components/ui/Button';
+import { fieldClass, labelClass } from '../../components/ui/field';
 import { formatDateTime, formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 import { tdClass, thClass } from './table';
 
 const STATUSES = ['completed', 'failed', 'cancelled'] as const;
-
-const controlClass = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 
 /** `385.6` → `6:26`. */
 function formatDuration(sec: number | null): string {
@@ -42,16 +42,16 @@ function JobRow({ job }: { job: JobAuditRecord }) {
         <span
           className={
             job.status === 'completed'
-              ? 'text-emerald-700'
+              ? 'text-success-fg'
               : job.status === 'failed'
-                ? 'text-red-700'
-                : 'text-slate-600'
+                ? 'text-danger-fg'
+                : 'text-fg-muted'
           }
         >
           {job.status}
         </span>
         {job.errorCode !== undefined && (
-          <span className="ml-1 font-mono text-xs text-slate-500">{job.errorCode}</span>
+          <span className="ml-1 font-mono text-xs text-fg-subtle">{job.errorCode}</span>
         )}
       </td>
     </tr>
@@ -101,12 +101,12 @@ export function RecentJobs() {
         }}
       >
         <div className="flex flex-col gap-1">
-          <label htmlFor={statusId} className="text-sm font-medium text-slate-700">
+          <label htmlFor={statusId} className={labelClass}>
             Status
           </label>
           <select
             id={statusId}
-            className={controlClass}
+            className={fieldClass}
             value={filters.status ?? ''}
             onChange={(event) => {
               const status = STATUSES.find((value) => value === event.target.value);
@@ -122,13 +122,13 @@ export function RecentJobs() {
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={emailId} className="text-sm font-medium text-slate-700">
+          <label htmlFor={emailId} className={labelClass}>
             Email
           </label>
           <input
             id={emailId}
             type="email"
-            className={`${controlClass} aria-invalid:border-red-500`}
+            className={fieldClass}
             value={emailText}
             aria-invalid={emailError !== undefined}
             aria-describedby={emailError ? `${emailId}-error` : undefined}
@@ -137,35 +137,30 @@ export function RecentJobs() {
             }}
           />
         </div>
-        <button
-          type="submit"
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Filter
-        </button>
+        <Button type="submit">Filter</Button>
         {emailError && (
-          <p id={`${emailId}-error`} className="w-full text-sm text-red-600">
+          <p id={`${emailId}-error`} className="w-full text-sm text-danger-fg">
             {emailError}
           </p>
         )}
       </form>
 
       {jobs.isError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-fg">
           {getAdminErrorMessage(jobs.error)}
         </p>
       ) : !jobs.data ? (
-        <p role="status" className="text-slate-500">
+        <p role="status" className="text-fg-subtle">
           Loading jobs…
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-slate-500">No jobs match.</p>
+        <p className="text-fg-subtle">No jobs match.</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full text-sm">
               <caption className="sr-only">Recent jobs, newest first</caption>
-              <thead className="border-b border-slate-200 bg-slate-50">
+              <thead className="border-b border-border bg-subtle">
                 <tr>
                   {[
                     'Time',
@@ -185,7 +180,7 @@ export function RecentJobs() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {rows.map((job) => (
                   <JobRow key={job.jobId} job={job} />
                 ))}
@@ -193,14 +188,13 @@ export function RecentJobs() {
             </table>
           </div>
           {jobs.hasNextPage && (
-            <button
-              type="button"
+            <Button
               disabled={jobs.isFetchingNextPage}
               onClick={() => void jobs.fetchNextPage()}
-              className="self-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+              className="self-center"
             >
               {jobs.isFetchingNextPage ? 'Loading…' : 'Load more'}
-            </button>
+            </Button>
           )}
         </>
       )}

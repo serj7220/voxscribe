@@ -9,22 +9,19 @@ import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { useAccessListQuery, useAllowEmailMutation, useRevokeEmailMutation } from '../../api/admin';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
+import { fieldClass, labelClass } from '../../components/ui/field';
 import { formatDateTime, getAdminErrorMessage } from './format';
-
-const buttonClass =
-  'rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400';
 
 const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1);
 
 function SourceBadge({ source }: { source: AccessEntry['source'] }) {
   return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-        source === 'env' ? 'bg-slate-100 text-slate-700' : 'bg-indigo-50 text-indigo-700'
-      }`}
-    >
+    <Badge tone={source === 'env' ? 'neutral' : 'accent'}>
       {source === 'env' ? 'config' : 'admin'}
-    </span>
+    </Badge>
   );
 }
 
@@ -55,7 +52,7 @@ function AddEmailForm() {
         })(event)
       }
     >
-      <label htmlFor={emailId} className="text-sm font-medium text-slate-700">
+      <label htmlFor={emailId} className={labelClass}>
         Allow an email
       </label>
       <div className="flex flex-wrap gap-2">
@@ -66,29 +63,25 @@ function AddEmailForm() {
           placeholder="name@example.com"
           aria-invalid={errors.email ? true : undefined}
           aria-describedby={errors.email ? `${emailId}-error` : undefined}
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm aria-invalid:border-red-500"
+          className={cx(fieldClass, 'min-w-0 flex-1')}
           {...register('email')}
         />
-        <button
-          type="submit"
-          disabled={allow.isPending}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-        >
+        <Button type="submit" variant="primary" disabled={allow.isPending}>
           Allow
-        </button>
+        </Button>
       </div>
       {errors.email && (
-        <p id={`${emailId}-error`} className="text-sm text-red-600">
+        <p id={`${emailId}-error`} className="text-sm text-danger-fg">
           {errors.email.message}
         </p>
       )}
       {allow.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-fg">
           {getAdminErrorMessage(allow.error)}
         </p>
       )}
       {added && (
-        <p role="status" className="text-sm text-emerald-700">
+        <p role="status" className="text-sm text-success-fg">
           {added} can use VoxScribe now — no sign-in again needed.
         </p>
       )}
@@ -109,7 +102,7 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
           <SourceBadge source={entry.source} />
         </div>
         {entry.source === 'admin' && (
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-fg-subtle">
             Added {formatDateTime(entry.addedAt)} by {entry.addedBy}
           </span>
         )}
@@ -118,50 +111,48 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
       {entry.source === 'admin' &&
         (confirming ? (
           <div className="flex flex-col gap-2 sm:items-end">
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-fg-muted">
               Remove {entry.email}?
               {staysByDomain &&
                 ` They stay allowed through the domain ${domainOf(entry.email)} in the config.`}
             </p>
             <div className="flex gap-2">
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 disabled={revoke.isPending}
-                className={`${buttonClass} border-red-300 text-red-700 hover:bg-red-50`}
                 onClick={() => {
                   revoke.mutate(entry.email);
                 }}
               >
                 Confirm removal
-              </button>
-              <button
-                type="button"
-                className={buttonClass}
+              </Button>
+              <Button
+                size="sm"
                 onClick={() => {
                   setConfirming(false);
                   revoke.reset();
                 }}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
             {revoke.isError && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-danger-fg">
                 {getAdminErrorMessage(revoke.error)}
               </p>
             )}
           </div>
         ) : (
-          <button
-            type="button"
-            className={buttonClass}
+          <Button
+            size="sm"
             aria-label={`Remove ${entry.email}`}
             onClick={() => {
               setConfirming(true);
             }}
           >
             Remove
-          </button>
+          </Button>
         ))}
     </li>
   );
@@ -181,34 +172,34 @@ export function AccessSection() {
       </h2>
       <AddEmailForm />
       {access.isError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-fg">
           {getAdminErrorMessage(access.error)}
         </p>
       ) : !access.data ? (
-        <p role="status" className="text-slate-500">
+        <p role="status" className="text-fg-subtle">
           Loading access…
         </p>
       ) : (
         <>
           {access.data.entries.length === 0 ? (
-            <p className="text-slate-500">No emails are allowed one by one.</p>
+            <p className="text-fg-subtle">No emails are allowed one by one.</p>
           ) : (
             <ul
               aria-label="Allowed emails"
-              className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white px-4"
+              className="divide-y divide-border rounded-card border border-border bg-surface px-4"
             >
               {access.data.entries.map((entry) => (
                 <EntryRow key={entry.email} entry={entry} domains={access.data.domains} />
               ))}
             </ul>
           )}
-          <dl className="grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+          <dl className="grid gap-2 text-sm text-fg-muted sm:grid-cols-2">
             <div>
-              <dt className="font-medium text-slate-700">Allowed domains (config)</dt>
+              <dt className="font-medium text-fg-muted">Allowed domains (config)</dt>
               <dd>{access.data.domains.length > 0 ? access.data.domains.join(', ') : 'none'}</dd>
             </div>
             <div>
-              <dt className="font-medium text-slate-700">Admins (config only)</dt>
+              <dt className="font-medium text-fg-muted">Admins (config only)</dt>
               <dd>{access.data.admins.join(', ')}</dd>
             </div>
           </dl>

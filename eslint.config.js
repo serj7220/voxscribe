@@ -44,6 +44,12 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
 
+  // Plain scripts the web app serves as they are (`public/`): a browser, not Node, runs them.
+  {
+    files: ['apps/web/public/**/*.js'],
+    languageOptions: { globals: globals.browser, sourceType: 'script' },
+  },
+
   // Node packages.
   {
     files: ['apps/api/**/*.ts', 'packages/**/*.ts'],

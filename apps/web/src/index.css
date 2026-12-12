@@ -1,1 +1,146 @@
 @import 'tailwindcss';
+
+/*
+ * Dark mode follows a `dark` class on <html>, not the media query directly: the user may pick
+ * Light or Dark against the system setting. `public/theme-init.js` sets the class before the
+ * first paint; `src/theme/theme.ts` keeps it in sync afterwards.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Components use only the semantic names below (`bg-surface`, `text-fg-muted`,
+ * `border-border`, `bg-accent` …), never palette colours like `slate-600`, so one place decides
+ * what light and dark look like. The values are Tailwind's palette (oklch); every text/background
+ * pair in use is checked for WCAG AA contrast by `src/theme/tokens.test.ts`.
+ */
+:root {
+  color-scheme: light;
+
+  --vx-canvas: oklch(98.4% 0.003 247.858); /* slate-50: the page */
+  --vx-surface: oklch(100% 0 0); /* white: cards, inputs */
+  --vx-subtle: oklch(96.8% 0.007 247.896); /* slate-100: hover, table heads */
+  --vx-muted: oklch(92.9% 0.013 255.508); /* slate-200: tracks, avatars */
+  --vx-fg: oklch(20.8% 0.042 265.755); /* slate-900 */
+  --vx-fg-muted: oklch(44.6% 0.043 257.281); /* slate-600 */
+  --vx-fg-subtle: oklch(55.4% 0.046 257.417); /* slate-500 */
+  --vx-border: oklch(92.9% 0.013 255.508); /* slate-200 */
+  --vx-border-strong: oklch(86.9% 0.022 252.894); /* slate-300 */
+
+  --vx-accent: oklch(51.1% 0.262 276.966); /* indigo-600 */
+  --vx-accent-hover: oklch(45.7% 0.24 277.023); /* indigo-700 */
+  --vx-on-accent: oklch(100% 0 0);
+  --vx-accent-fg: oklch(45.7% 0.24 277.023); /* indigo-700: links, accent text */
+  --vx-accent-subtle: oklch(96.2% 0.018 272.314); /* indigo-50 */
+  --vx-focus: oklch(51.1% 0.262 276.966); /* indigo-600 */
+
+  --vx-danger: oklch(57.7% 0.245 27.325); /* red-600 */
+  --vx-danger-fg: oklch(50.5% 0.213 27.518); /* red-700 */
+  --vx-danger-subtle: oklch(97.1% 0.013 17.38); /* red-50 */
+  --vx-danger-border: oklch(88.5% 0.062 18.334); /* red-200 */
+
+  --vx-success: oklch(59.6% 0.145 163.225); /* emerald-600 */
+  --vx-success-fg: oklch(50.8% 0.118 165.612); /* emerald-700 */
+  --vx-success-subtle: oklch(97.9% 0.021 166.113); /* emerald-50 */
+  --vx-success-border: oklch(90.5% 0.093 164.15); /* emerald-200 */
+
+  --vx-warning: oklch(76.9% 0.188 70.08); /* amber-500 */
+  --vx-warning-fg: oklch(41.4% 0.112 45.904); /* amber-900 */
+  --vx-warning-subtle: oklch(98.7% 0.022 95.277); /* amber-50 */
+  --vx-warning-border: oklch(87.9% 0.169 91.605); /* amber-300 */
+}
+
+.dark {
+  color-scheme: dark;
+
+  --vx-canvas: oklch(12.9% 0.042 264.695); /* slate-950 */
+  --vx-surface: oklch(20.8% 0.042 265.755); /* slate-900 */
+  --vx-subtle: oklch(27.9% 0.041 260.031); /* slate-800 */
+  --vx-muted: oklch(37.2% 0.044 257.287); /* slate-700 */
+  --vx-fg: oklch(98.4% 0.003 247.858); /* slate-50 */
+  --vx-fg-muted: oklch(86.9% 0.022 252.894); /* slate-300 */
+  --vx-fg-subtle: oklch(70.4% 0.04 256.788); /* slate-400 */
+  --vx-border: oklch(27.9% 0.041 260.031); /* slate-800 */
+  --vx-border-strong: oklch(37.2% 0.044 257.287); /* slate-700 */
+
+  --vx-accent: oklch(67.3% 0.182 276.935); /* indigo-400 */
+  --vx-accent-hover: oklch(78.5% 0.115 274.713); /* indigo-300 */
+  --vx-on-accent: oklch(12.9% 0.042 264.695); /* slate-950 */
+  --vx-accent-fg: oklch(78.5% 0.115 274.713); /* indigo-300 */
+  --vx-accent-subtle: oklch(25.7% 0.09 281.288); /* indigo-950 */
+  --vx-focus: oklch(78.5% 0.115 274.713); /* indigo-300 */
+
+  --vx-danger: oklch(63.7% 0.237 25.331); /* red-500 */
+  --vx-danger-fg: oklch(80.8% 0.114 19.571); /* red-300 */
+  --vx-danger-subtle: oklch(25.8% 0.092 26.042); /* red-950 */
+  --vx-danger-border: oklch(39.6% 0.141 25.723); /* red-900 */
+
+  --vx-success: oklch(69.6% 0.17 162.48); /* emerald-500 */
+  --vx-success-fg: oklch(84.5% 0.143 164.978); /* emerald-300 */
+  --vx-success-subtle: oklch(26.2% 0.051 172.552); /* emerald-950 */
+  --vx-success-border: oklch(37.8% 0.077 168.94); /* emerald-900 */
+
+  --vx-warning: oklch(82.8% 0.189 84.429); /* amber-400 */
+  --vx-warning-fg: oklch(92.4% 0.12 95.746); /* amber-200 */
+  --vx-warning-subtle: oklch(27.9% 0.077 45.635); /* amber-950 */
+  --vx-warning-border: oklch(47.3% 0.137 46.201); /* amber-800 */
+}
+
+/*
+ * `inline`: the utilities use `var(--vx-…)` itself, so they pick up the value of the element
+ * they are on — the `.dark` overrides above — instead of the value at `:root`.
+ */
+@theme inline {
+  --color-canvas: var(--vx-canvas);
+  --color-surface: var(--vx-surface);
+  --color-subtle: var(--vx-subtle);
+  --color-muted: var(--vx-muted);
+  --color-fg: var(--vx-fg);
+  --color-fg-muted: var(--vx-fg-muted);
+  --color-fg-subtle: var(--vx-fg-subtle);
+  --color-border: var(--vx-border);
+  --color-border-strong: var(--vx-border-strong);
+
+  --color-accent: var(--vx-accent);
+  --color-accent-hover: var(--vx-accent-hover);
+  --color-on-accent: var(--vx-on-accent);
+  --color-accent-fg: var(--vx-accent-fg);
+  --color-accent-subtle: var(--vx-accent-subtle);
+  --color-focus: var(--vx-focus);
+
+  --color-danger: var(--vx-danger);
+  --color-danger-fg: var(--vx-danger-fg);
+  --color-danger-subtle: var(--vx-danger-subtle);
+  --color-danger-border: var(--vx-danger-border);
+
+  --color-success: var(--vx-success);
+  --color-success-fg: var(--vx-success-fg);
+  --color-success-subtle: var(--vx-success-subtle);
+  --color-success-border: var(--vx-success-border);
+
+  --color-warning: var(--vx-warning);
+  --color-warning-fg: var(--vx-warning-fg);
+  --color-warning-subtle: var(--vx-warning-subtle);
+  --color-warning-border: var(--vx-warning-border);
+}
+
+/*
+ * Shapes. Spacing and font sizes are Tailwind's own theme scales (`--spacing`, `--text-*`), used
+ * as they are; the font is its system stack (no font files to load).
+ */
+@theme {
+  --radius-control: 0.5rem; /* buttons, inputs, badges' containers */
+  --radius-card: 0.75rem; /* cards, dialogs */
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+  }
+
+  /* One visible focus ring for every focusable element, keyboard focus only. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

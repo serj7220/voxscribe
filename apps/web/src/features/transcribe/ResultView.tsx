@@ -1,6 +1,7 @@
 import { getLanguage, getSummarySource, type TranscribeResponse } from '@voxscribe/shared';
 import { useEffect, useRef } from 'react';
 
+import { Card } from '../../components/ui/Card';
 import { CopyButton } from './CopyButton';
 import { SummaryPanel } from './SummaryPanel';
 import { TextBlock } from './TextBlock';
@@ -48,7 +49,7 @@ export function ResultView({ jobId, result }: ResultViewProps) {
   const canSummarize = getSummarySource(result) !== undefined && result.transcript.trim() !== '';
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
+    <Card as="article" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
         <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
           {heading}
@@ -60,8 +61,8 @@ export function ResultView({ jobId, result }: ResultViewProps) {
       {canSummarize && <SummaryPanel jobId={jobId} />}
 
       {result.mode !== 'transcript' && (
-        <details className="rounded-lg border border-slate-200 px-4 py-2">
-          <summary className="cursor-pointer text-sm font-medium text-slate-700">
+        <details className="rounded-control border border-border px-4 py-2">
+          <summary className="cursor-pointer text-sm font-medium text-fg-muted hover:text-fg">
             Original transcript
           </summary>
           <div className="mt-3 flex flex-col gap-3">
@@ -73,7 +74,7 @@ export function ResultView({ jobId, result }: ResultViewProps) {
         </details>
       )}
 
-      <p className="text-xs text-slate-500">{metaLine(result)}</p>
-    </article>
+      <p className="text-xs text-fg-subtle">{metaLine(result)}</p>
+    </Card>
   );
 }

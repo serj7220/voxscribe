@@ -14,7 +14,7 @@ function setup() {
   const transcribe = vi.fn<TranscriptionProvider['transcribe']>((input) =>
     fakeTranscription.transcribe(input),
   );
-  const fakeLlm = createFakeLlmProvider({ transform: () => 'Привет.' });
+  const fakeLlm = createFakeLlmProvider({ transform: () => 'Hallo.' });
   const complete = vi.fn<LlmProvider['complete']>((input) => fakeLlm.complete(input));
 
   const run = (options: TranscribeOptions, signal?: AbortSignal) =>
@@ -53,16 +53,16 @@ describe('processMedia', () => {
     const { response, stats } = await run({
       sourceLang: 'en',
       mode: 'translation',
-      targetLang: 'ru',
+      targetLang: 'de',
     });
 
     expect(complete).toHaveBeenCalledOnce();
     expect(response).toMatchObject({
       mode: 'translation',
       sourceLang: 'en',
-      targetLang: 'ru',
+      targetLang: 'de',
       transcript: 'Hello there.',
-      output: 'Привет.',
+      output: 'Hallo.',
       models: { transcription: 'fake-stt', llm: 'fake-llm' },
       usage: { llmInputTokens: expect.any(Number) as unknown, llmOutputTokens: 2 },
     });
@@ -75,11 +75,11 @@ describe('processMedia', () => {
     const { response, stats } = await run({
       sourceLang: 'auto',
       mode: 'summary',
-      targetLang: 'ru',
+      targetLang: 'de',
     });
 
     expect(complete.mock.calls[0]?.[0].system).toMatch(/summarize/i);
-    expect(response).toMatchObject({ mode: 'summary', output: 'Привет.' });
+    expect(response).toMatchObject({ mode: 'summary', output: 'Hallo.' });
     expect(stats).toEqual({ promptVersion: 'summarize@2', transcriptionCalls: 1, llmCalls: 1 });
   });
 

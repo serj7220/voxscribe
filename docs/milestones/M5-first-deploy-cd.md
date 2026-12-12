@@ -8,7 +8,7 @@ with its own Google client.
 **Branch:** `feature/m5-first-deploy-cd` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
-run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
 
 ## The server (discovery already done — see `docs/deploy/server-setup.md`, Phase 3)
 

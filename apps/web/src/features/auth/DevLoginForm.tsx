@@ -5,10 +5,9 @@ import { useForm } from 'react-hook-form';
 
 import { useDevLoginMutation } from '../../api/auth';
 import { ApiRequestError } from '../../api/client';
+import { Button } from '../../components/ui/Button';
+import { fieldClass, labelClass } from '../../components/ui/field';
 import { getMessageForCode } from '../transcribe/errorMessages';
-
-const inputClass =
-  'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm aria-invalid:border-red-500';
 
 /**
  * Sign in as any email without a provider — only offered when the server runs with
@@ -39,12 +38,12 @@ export function DevLoginForm() {
         })(event)
       }
       noValidate
-      className="flex flex-col gap-3 rounded-lg border border-dashed border-amber-400 bg-amber-50 p-4 text-left"
+      className="flex flex-col gap-3 rounded-control border border-dashed border-warning-border bg-warning-subtle p-4 text-left"
     >
-      <p className="text-sm font-medium text-amber-900">Dev login — local development only</p>
+      <p className="text-sm font-medium text-warning-fg">Dev login — local development only</p>
       <fieldset disabled={devLogin.isPending} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <label htmlFor={emailId} className="text-sm font-medium text-slate-700">
+          <label htmlFor={emailId} className={labelClass}>
             Email
           </label>
           <input
@@ -52,13 +51,13 @@ export function DevLoginForm() {
             type="email"
             autoComplete="email"
             aria-invalid={errors.email !== undefined}
-            className={inputClass}
+            className={fieldClass}
             {...register('email')}
           />
-          {errors.email && <p className="text-sm text-red-600">Enter a valid email.</p>}
+          {errors.email && <p className="text-sm text-danger-fg">Enter a valid email.</p>}
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={nameId} className="text-sm font-medium text-slate-700">
+          <label htmlFor={nameId} className={labelClass}>
             Name
           </label>
           <input
@@ -66,20 +65,17 @@ export function DevLoginForm() {
             type="text"
             autoComplete="name"
             aria-invalid={errors.name !== undefined}
-            className={inputClass}
+            className={fieldClass}
             {...register('name')}
           />
-          {errors.name && <p className="text-sm text-red-600">Enter a name.</p>}
+          {errors.name && <p className="text-sm text-danger-fg">Enter a name.</p>}
         </div>
-        <button
-          type="submit"
-          className="self-start rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-        >
+        <Button type="submit" variant="primary" className="self-start">
           Sign in
-        </button>
+        </Button>
       </fieldset>
       {failure !== undefined && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-fg">
           {failure}
         </p>
       )}

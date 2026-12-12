@@ -17,5 +17,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     unstubGlobals: true,
+    unstubEnvs: true,
+    // Vitest blanks CSS by default; the token contrast test reads `index.css?raw`.
+    css: { include: [/src\/index\.css/] },
   },
 });

@@ -605,21 +605,21 @@ describe('HomePage — modes and languages', () => {
     const result: TranscribeResponse = {
       mode: 'translation',
       sourceLang: 'en',
-      targetLang: 'ru',
+      targetLang: 'de',
       transcript: 'Hello, world.',
-      output: 'Привет, мир.',
+      output: 'Hallo, Welt.',
       models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
       usage: { llmInputTokens: 50, llmOutputTokens: 10 },
       processingMs: 2000,
     };
     renderHomePage();
     chooseMode('Translation');
-    selectLanguage('Translate into', 'ru');
+    selectLanguage('Translate into', 'de');
 
     const source = await acceptUpload(await submit());
     emit(source, { type: 'snapshot', job: pending }, { type: 'completed', result });
 
-    expect(await screen.findByText('Привет, мир.')).toBeDefined();
+    expect(await screen.findByText('Hallo, Welt.')).toBeDefined();
     expect(screen.getByText('Hello, world.')).toBeDefined();
   });
 });

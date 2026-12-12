@@ -8,7 +8,7 @@ returns a `jobId` immediately and streams progress over **Server-Sent Events**.
 **Branch:** `feature/m3-video-async-jobs` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
-run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
 
 **Cost rule (unchanged):** automated tests and CI never call OpenAI or Anthropic. Real calls only in Phase 7.
 

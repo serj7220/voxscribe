@@ -12,10 +12,10 @@ const ENGLISH =
   'Anna presented three options! Which one is cheaper? The second one, by about 20%. ' +
   'We agreed to decide on Friday.';
 
-const RUSSIAN =
-  'Встреча началась в девять. Мы обсудили бюджет на следующий год. ' +
-  'Анна представила три варианта! Какой из них дешевле? Второй, примерно на 20%. ' +
-  'Решили определиться в пятницу.';
+const GERMAN =
+  'Das Treffen begann um neun. Wir haben das Budget für das nächste Jahr besprochen. ' +
+  'Anna stellte drei Varianten vor! Welche ist günstiger? Die zweite, um etwa 20%. ' +
+  'Wir entscheiden am Freitag.';
 
 describe('splitIntoChunks', () => {
   it('returns no chunks for empty or blank input', () => {
@@ -29,7 +29,7 @@ describe('splitIntoChunks', () => {
 
   it.each([
     ['English', ENGLISH],
-    ['Russian', RUSSIAN],
+    ['German', GERMAN],
   ])('splits %s on sentence boundaries within the limit', (_language, text) => {
     const chunks = splitIntoChunks(text, 70);
 

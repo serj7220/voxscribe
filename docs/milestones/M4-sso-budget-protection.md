@@ -8,7 +8,7 @@ daily minute quota, a global daily cap, rate limiting, CSRF protection and job o
 **Branch:** `feature/m4-sso-budget-protection` → PR into `main`.
 
 Work in the phases below. **After each phase stop, show a short summary of what was created and why,
-run the phase's check, and wait for the developer's "ок" before continuing.** Make one commit per phase.
+run the phase's check, and wait for the developer's "ok" before continuing.** Make one commit per phase.
 
 **Cost rule (unchanged):** automated tests and CI never call OpenAI, Anthropic or real identity providers.
 

@@ -44,8 +44,8 @@ function messageResponse(overrides: Record<string, unknown> = {}): Response {
     role: 'assistant',
     model: 'claude-sonnet-5',
     content: [
-      { type: 'text', text: 'Привет, ' },
-      { type: 'text', text: 'мир.' },
+      { type: 'text', text: 'Hallo, ' },
+      { type: 'text', text: 'Welt.' },
     ],
     stop_reason: 'end_turn',
     stop_sequence: null,
@@ -68,7 +68,7 @@ describe('createAnthropicLlmProvider', () => {
     const provider = createProvider(fetch);
 
     await expect(provider.complete(input)).resolves.toEqual({
-      text: 'Привет, мир.',
+      text: 'Hallo, Welt.',
       usage: { inputTokens: 42, outputTokens: 7 },
       stopReason: 'end_turn',
     });

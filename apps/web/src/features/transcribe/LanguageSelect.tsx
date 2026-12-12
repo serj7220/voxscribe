@@ -1,6 +1,8 @@
 import { type Language, SUPPORTED_LANGUAGES } from '@voxscribe/shared';
 import { type ComponentProps, useId } from 'react';
 
+import { fieldClass, labelClass } from '../../components/ui/field';
+
 /** "Deutsch — German"; just "English" where both names are the same. */
 function optionLabel({ name, nativeName }: Language): string {
   return name === nativeName ? name : `${nativeName} — ${name}`;
@@ -25,14 +27,14 @@ export function LanguageSelect({
 
   return (
     <div className="flex flex-1 flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-slate-700">
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <select
         id={id}
         aria-invalid={error !== undefined}
         aria-describedby={error ? errorId : undefined}
-        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 aria-invalid:border-red-400"
+        className={fieldClass}
         {...selectProps}
       >
         {includeAuto && <option value="auto">Detect automatically</option>}
@@ -43,7 +45,7 @@ export function LanguageSelect({
         ))}
       </select>
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-red-600">
+        <p id={errorId} role="alert" className="text-sm text-danger-fg">
           {error}
         </p>
       )}

@@ -58,7 +58,7 @@ describe('ApiStatus', () => {
 
     renderApiStatus();
 
-    expect(await screen.findByText('API ok · v1.2.3 · 8f791ec')).toBeDefined();
+    expect(await screen.findByText('API ok · 8f791ec')).toBeDefined();
   });
 
   it('shows the error message when the API responds with an ApiError', async () => {

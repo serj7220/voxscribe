@@ -1,12 +1,10 @@
-import { Link } from 'react-router';
-
 import { useMeQuery } from '../../api/auth';
 import { describeQuota } from './quota';
 import { SignOutButton } from './SignOutButton';
 
 /**
- * The header's account area: who is signed in, today's minutes, the admin page (admins only),
- * sign-out. Nothing when signed out.
+ * The header's account area: who is signed in, today's minutes, sign-out. Nothing when signed
+ * out. (The admin page is in the header's navigation.)
  */
 export function UserMenu() {
   const { data } = useMeQuery();
@@ -29,7 +27,7 @@ export function UserMenu() {
       ) : (
         <span
           aria-hidden="true"
-          className="flex size-8 items-center justify-center rounded-full bg-slate-200 text-sm font-medium text-slate-700"
+          className="flex size-8 items-center justify-center rounded-full bg-muted text-sm font-medium text-fg"
         >
           {user.name.charAt(0).toUpperCase()}
         </span>
@@ -38,16 +36,8 @@ export function UserMenu() {
         <span className="font-medium" title={user.email}>
           {user.name}
         </span>
-        {quotaLine !== undefined && <span className="text-slate-500">{quotaLine}</span>}
+        {quotaLine !== undefined && <span className="text-fg-muted">{quotaLine}</span>}
       </div>
-      {user.role === 'admin' && (
-        <Link
-          to="/admin"
-          className="text-sm font-medium text-indigo-600 underline-offset-4 hover:underline"
-        >
-          Admin
-        </Link>
-      )}
       <SignOutButton />
     </div>
   );
