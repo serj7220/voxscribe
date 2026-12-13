@@ -1,5 +1,6 @@
 export * from './constants/media';
 export * from './languages';
+export * from './schemas/access-request';
 export * from './schemas/admin';
 export * from './schemas/audit';
 export * from './schemas/auth';

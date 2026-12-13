@@ -277,6 +277,40 @@ name inside a prompt's "Target language" line); and the language-detection test 
 - `describeResult` moved from `demo/format.ts` to `features/transcribe/describe-result.ts` (catalogue keys
   `result.*`); `formatDateTime` moved to `lib/format.ts`.
 
+## Agreed changes (2026-12-13, Phase 5)
+
+- **Requests in their own file, `${DATA_DIR}/access-requests.json`** (`{ v: 1, requests }`), not a list inside
+  `access.json` as agreed before Phase 1: the M6 code reads `access.json` with a strict schema and refuses to start
+  on a file it doesn't know — after the first request a rollback to an M6 image would fail. A broken requests file
+  fails the start-up the same way (runbook).
+- **Also in this phase** (follow-ups): "Check again" on "No access yet" plus a fresh `/api/me` whenever the tab gets
+  focus (M6 follow-up); the demo banner offers "Request access" to a signed-in user without access; a badge with
+  the pending count on the header's "Admin" link (one extra request for admins).
+- **Audit:** an approval writes the usual `allow` record; a request and a dismissal write nothing (no new audit
+  action). The note and the email never go into the app log.
+
+## Phase 5 notes (as built)
+
+- **Shared** (`schemas/access-request.ts`): the note is plain text — `\r\n` → `\n`, trimmed, ≤ 300 characters,
+  no control characters except tab and line feed, empty = none; markup is allowed (shown as text, never as HTML).
+  `AccessRequestList`, `MyAccessRequest` (`{ request: { requestedAt } | null }`).
+- **API:** `access/email-store.ts` — the M6 store's queue (write first, then memory; one change at a time) made
+  generic, used by `access.json` and `access-requests.json`; `lib/json-file.ts` — strict read (missing → empty,
+  broken → throw) and atomic write, taken out of the M6 store. `AccessManager` got `requestAccess` (a user with
+  access by now → nothing stored, `request: null`), `pendingRequest`, `listRequests` (oldest first), `approve`
+  (allow + close; a user with access by now only loses the request; neither → `404 NOT_FOUND`), `dismiss`
+  (idempotent). Routes: `GET /api/access-requests/mine`, `POST /api/access-requests` (`requireAuth`, Origin check,
+  3/day per user in memory, `201` new / `200` already pending), `GET /api/admin/access-requests`,
+  `POST /api/admin/access-requests/:email/approve`, `DELETE /api/admin/access-requests/:email`.
+- **Web:** "No access yet" page — the account, the request form (RHF + the shared schema, a character count) or
+  "Request sent" with the date, "Check again" (says "still waiting" if nothing changed), sign out; its texts moved
+  to the catalogue. Admin page — "Pending requests" first (email, date, note as text, Approve / Dismiss, a count
+  badge; "already handled" when another admin was faster). Header — the count on "Admin"
+  (`aria-label` "Admin, 2 pending access requests").
+- **Live check** (:3100, built API, fake providers, dev login, temp `DATA_DIR`): request `201`, again `200`, 4th
+  `429`, non-admin `403`, approve `204` → `/api/me` `allowed: true` without signing in again, `allow` audit
+  record, `access.json` still `v: 1` with the entry, no note or email in the request log lines.
+
 ---
 
 ## Definition of Done
@@ -313,5 +347,6 @@ _(Claude Code: add ideas here instead of implementing them.)_
   Markdown; escape it if that ever matters.
 - Paste a file into the drop zone (`react-dropzone` supports it while focus is inside) — works, not advertised;
   decide whether to mention it.
-- Phase 5: the demo banner offers "Sign in" to a signed-in user without access too (it leads back to "No access
-  yet"); once "Request access" exists, point such users there.
+- ~~Phase 5: the demo banner offers "Sign in" to a signed-in user without access~~ — done in Phase 5.
+- Access requests: no cap on how many requests are pending in total (one per email, 3 a day per account) — fine
+  while sign-up needs a verified email; revisit if the list ever fills with spam.

@@ -219,6 +219,7 @@ VoxScribe's only state is the Docker volume `voxscribe_data`, mounted at `/data`
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `/data/audit/audit-YYYY-MM.jsonl` | the audit log: one JSON line per finished job, summary call and access change; months older than `AUDIT_RETENTION_MONTHS` are deleted |
 | `/data/access.json`               | emails added on the admin page (the env lists are not in it)                                                                          |
+| `/data/access-requests.json`      | pending access requests (email, optional note, time) — a file of its own, so a rollback to an older image never trips over it         |
 
 Owner `node` (uid 1000), directories `700`, files `600`. The log holds emails and usage, never file
 names, transcripts, results, IPs or tokens — still personal data: read it on the server, don't copy
@@ -233,7 +234,7 @@ docker volume inspect voxscribe_data --format '{{ .Mountpoint }}'
 ```
 
 A file-level backup of the running app is consistent enough: the log is append-only (at worst the
-last line is cut; the API skips and counts such lines) and `access.json` is replaced by a rename.
+last line is cut; the API skips and counts such lines) and both JSON files are replaced by a rename.
 
 **Read the log on the server** — through the API container, as `node`, no `sudo`:
 
@@ -265,6 +266,9 @@ move the file aside with a one-off container on the same volume, then start with
 vx run --rm --no-deps --entrypoint mv voxscribe-api /data/access.json /data/access.json.broken
 vx up -d
 ```
+
+`access-requests.json` works the same way (restore through `vx exec`, a broken one stops the start —
+move it aside the same way); losing it only drops the pending requests, the users can ask again.
 
 **If the volume is lost:** the audit history is gone, today's usage starts from zero and the
 admin-added emails are gone (the env lists still work). Restore the backup into the mountpoint as

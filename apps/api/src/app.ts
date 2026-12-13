@@ -142,7 +142,10 @@ export function createApp({
   if (auth.mode === 'dev') {
     app.use('/api', createDevLoginRouter({ sessions: auth.sessions, access: auth.access }));
   }
-  app.use('/api', createAccessRouter({ access: auth.access }));
+  app.use(
+    '/api',
+    createAccessRouter({ access: auth.access, accessRequestLimit: limits.accessRequest }),
+  );
   if (adminStats) {
     app.use('/api', createAdminRouter({ stats: adminStats }));
   }

@@ -214,7 +214,10 @@ Who may do what:
   `${DATA_DIR}/access.json`); access is checked on every request, so a change applies to the
   user's next request. Emails from the config can be changed only in the config.
 - `GLOBAL_DAILY_MINUTES` caps everyone together, admins included.
-- Everyone else can sign in but sees "No access yet" with the email they used.
+- Everyone else can sign in but sees "No access yet" with the email they used, and can **request
+  access** with a short note (one pending request per email, 3 a day). Admins approve or dismiss it
+  on the admin page (kept in `${DATA_DIR}/access-requests.json`); an approved user gets in on the
+  next request, without signing in again.
 
 Usage is counted in memory and rebuilt from the audit log on start, so a restart or a deploy
 keeps today's minutes.
@@ -242,6 +245,16 @@ keeps today's minutes.
 | `GET /api/admin/summary`           | Today and this month: jobs, minutes, estimated cost; global cap; audit log problems | `200 AdminSummary`    |
 | `GET /api/admin/users?month=`      | Usage per email in a month (default: this one), most minutes first                  | `200`                 |
 | `GET /api/admin/jobs`              | Job records, newest first; `from`, `to`, `email`, `status`, `cursor`, `limit` ≤ 100 | `200 AdminJobsPage`   |
+
+Access requests (signed in; the admin routes for admins only):
+
+| Route                                            | What it does                                                |
+| ------------------------------------------------ | ----------------------------------------------------------- |
+| `GET /api/access-requests/mine`                  | The user's pending request, or `null`                       |
+| `POST /api/access-requests`                      | `{ note? }` → `201`; `200` if one is pending already        |
+| `GET /api/admin/access-requests`                 | Pending requests, oldest first                              |
+| `POST /api/admin/access-requests/:email/approve` | Allow the email and close the request (`404` if it is gone) |
+| `DELETE /api/admin/access-requests/:email`       | Dismiss the request (`204`, also when it was gone)          |
 
 The `/api/jobs*` routes need a session of an allowed user (`401 UNAUTHENTICATED`,
 `403 NOT_ALLOWED`), and a job is visible only to its owner — anyone else gets `404`. Every
@@ -335,7 +348,7 @@ Read by the API from the root `.env` and validated at startup (the process exits
 | `FFMPEG_PATH`                | `ffmpeg`                | ffmpeg binary (a name on PATH or a full path)                             |
 | `FFPROBE_PATH`               | `ffprobe`               | ffprobe binary                                                            |
 | `TEMP_DIR`                   | OS temp dir             | Parent of the per-job temp dirs (`<TEMP_DIR>/voxscribe/<uuid>`)           |
-| `DATA_DIR`                   | `./data`                | The only persistent state: audit log + `access.json` (`/data` in prod)    |
+| `DATA_DIR`                   | `./data`                | Persistent state: audit log + `access*.json` (`/data` in prod)            |
 | `AUDIT_DIR`                  | `<DATA_DIR>/audit`      | Monthly audit files `audit-YYYY-MM.jsonl`                                 |
 | `AUDIT_RETENTION_MONTHS`     | `12`                    | Audit files of months that ended longer ago are deleted (1–120)           |
 | `MAX_CONCURRENT_JOBS`        | `2`                     | Jobs processed at the same time                                           |
