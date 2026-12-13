@@ -2,12 +2,17 @@ import { useMeQuery } from '../api/auth';
 import { useMaxDurationSec } from '../api/config';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
-import { getMessageForCode, getTranscribeErrorMessage } from '../features/transcribe/errorMessages';
+import {
+  describeJobFailure,
+  describeTranscribeError,
+  type ErrorNotice,
+} from '../features/transcribe/error-notice';
 import { buildProgressSteps, describeActiveStep } from '../features/transcribe/progress-steps';
 import { ProgressStepper } from '../features/transcribe/ProgressStepper';
 import { ResultView } from '../features/transcribe/ResultView';
 import { TranscribeForm } from '../features/transcribe/TranscribeForm';
 import { useTranscribeJob } from '../features/transcribe/useTranscribeJob';
+import { t } from '../i18n/t';
 
 export interface TranscribePageProps {
   /** Tests switch browser extraction off (jsdom has no ffmpeg.wasm). */
@@ -22,18 +27,18 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
     quota,
     ...(canExtractInBrowser !== undefined && { canExtractInBrowser }),
   });
-  const { client, run, job, jobError, isActive } = transcription;
+  const { client, run, job, jobError, isActive, startedAt } = transcription;
   const steps = buildProgressSteps(client, run, job);
 
   const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
   const messageContext = { maxDurationSec, quotaResetsAt: quota?.resetsAt };
-  let errorMessage: string | undefined;
+  let error: ErrorNotice | undefined;
   if (client.phase === 'failed') {
-    errorMessage = getTranscribeErrorMessage(client.error, messageContext);
+    error = describeTranscribeError(client.error, messageContext);
   } else if (job?.status === 'failed' && job.error) {
-    errorMessage = getMessageForCode(job.error.code, messageContext);
+    error = describeJobFailure(job.error.code, messageContext);
   } else if (jobError) {
-    errorMessage = getTranscribeErrorMessage(jobError, messageContext);
+    error = describeTranscribeError(jobError, messageContext);
   }
 
   return (
@@ -54,21 +59,29 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
           onFileChange={transcription.reset}
         />
 
-        {steps && <ProgressStepper steps={steps} />}
-
-        {isActive && (
-          <Button onClick={transcription.cancel} className="self-start">
-            Cancel
-          </Button>
+        {/* Keyed by the run: a new run starts its clock from zero. */}
+        {steps && startedAt !== undefined && (
+          <ProgressStepper
+            key={startedAt}
+            steps={steps}
+            startedAt={startedAt}
+            running={isActive}
+            onCancel={transcription.cancel}
+          />
         )}
 
         {/* Always rendered: a live region announces changes only if it exists before they happen. */}
         <div aria-live="polite" className="text-sm">
           {steps && <span className="sr-only">{describeActiveStep(steps)}</span>}
           {cancelled && <p className="text-fg-muted">Cancelled. Nothing was kept.</p>}
-          {errorMessage !== undefined && (
-            <Alert tone="error">
-              <p>{errorMessage}</p>
+          {error !== undefined && (
+            <Alert tone={error.tone} title={error.title} className="flex flex-col gap-1">
+              <p>{error.message}</p>
+              {error.canRetry && (
+                <Button size="sm" onClick={transcription.retry} className="mt-2 self-start">
+                  {t('error.tryAgain')}
+                </Button>
+              )}
             </Alert>
           )}
         </div>

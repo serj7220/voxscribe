@@ -4,19 +4,11 @@ import { useId, useState } from 'react';
 import { type AdminJobsFilters, useAdminJobsQuery } from '../../api/admin';
 import { Button } from '../../components/ui/Button';
 import { fieldClass, labelClass } from '../../components/ui/field';
+import { formatDuration } from '../../lib/format';
 import { formatDateTime, formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 import { tdClass, thClass } from './table';
 
 const STATUSES = ['completed', 'failed', 'cancelled'] as const;
-
-/** `385.6` → `6:26`. */
-function formatDuration(sec: number | null): string {
-  if (sec === null) {
-    return '—';
-  }
-  const total = Math.round(sec);
-  return `${String(Math.floor(total / 60))}:${String(total % 60).padStart(2, '0')}`;
-}
 
 function JobRow({ job }: { job: JobAuditRecord }) {
   return (
@@ -28,7 +20,9 @@ function JobRow({ job }: { job: JobAuditRecord }) {
         {job.sourceLang}
         {job.targetLang !== undefined && ` → ${job.targetLang}`}
       </td>
-      <td className={tdClass}>{formatDuration(job.durationSec)}</td>
+      <td className={tdClass}>
+        {job.durationSec === null ? '—' : formatDuration(job.durationSec)}
+      </td>
       <td className={tdClass}>{formatMinutes(job.billedMin)}</td>
       <td className={tdClass}>
         {job.models.transcription}

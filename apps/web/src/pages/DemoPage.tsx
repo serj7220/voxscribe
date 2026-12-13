@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router';
 import { Badge } from '../components/ui/Badge';
 import { DemoBanner } from '../demo/DemoBanner';
 import { findDemoExample } from '../demo/examples';
-import { describeDemoMode, formatDuration } from '../demo/format';
+import { describeDemoMode } from '../demo/format';
 import { ResultView } from '../features/transcribe/ResultView';
 import { t } from '../i18n/t';
+import { formatDuration } from '../lib/format';
 import { NotFoundPage } from './NotFoundPage';
 
 /** One demo: where the recording comes from, then the result exactly as the app shows one. */

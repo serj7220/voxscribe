@@ -62,7 +62,13 @@ describe('uploadWithProgress', () => {
   });
 
   it.each([
-    ['a non-JSON error page', 502, '<html>Bad gateway</html>', 'HTTP_ERROR'],
+    [
+      'a proxy error page while the API restarts',
+      502,
+      '<html>Bad gateway</html>',
+      'SERVICE_UNAVAILABLE',
+    ],
+    ['another non-JSON error page', 500, '<html>Oops</html>', 'HTTP_ERROR'],
     ['a success body that breaks the contract', 202, '{"id":1}', 'INVALID_RESPONSE'],
   ])('maps %s', async (_, status, text, code) => {
     const { body } = setup();
@@ -71,6 +77,19 @@ describe('uploadWithProgress', () => {
     lastXhr().respond(status, text);
 
     await expect(result).rejects.toMatchObject({ code });
+  });
+
+  it('passes on how long to wait from Retry-After', async () => {
+    const { body } = setup();
+
+    const result = uploadWithProgress({ path: '/jobs', body, schema: Schema });
+    lastXhr().respond(
+      429,
+      JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Slow down.', requestId: 'r2' } }),
+      { 'Retry-After': '1740' },
+    );
+
+    await expect(result).rejects.toMatchObject({ code: 'RATE_LIMITED', retryAfterSec: 1740 });
   });
 
   it('maps a network failure to NETWORK_ERROR', async () => {

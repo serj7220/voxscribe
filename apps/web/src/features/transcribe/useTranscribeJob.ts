@@ -42,7 +42,11 @@ export interface TranscribeJob {
   jobError: unknown;
   /** True from the click until the job has finished. */
   isActive: boolean;
+  /** `Date.now()` when the current run started, for the elapsed time. */
+  startedAt: number | undefined;
   start: (request: CreateJobRequest) => void;
+  /** Starts the last request again — after a failure that may pass on a second try. */
+  retry: () => void;
   /** Stops whatever runs now: browser extraction, the upload, or the server job. */
   cancel: () => void;
   reset: () => void;
@@ -68,7 +72,9 @@ export function useTranscribeJob({
 }: TranscribeJobOptions = {}): TranscribeJob {
   const [client, setClient] = useState<ClientPhase>({ phase: 'idle' });
   const [run, setRun] = useState<RunInfo>();
+  const [startedAt, setStartedAt] = useState<number>();
   const controllerRef = useRef<AbortController | undefined>(undefined);
+  const lastRequestRef = useRef<CreateJobRequest | undefined>(undefined);
 
   const { mutateAsync: createJob } = useCreateJobMutation();
   const { mutate: cancelJob } = useCancelJobMutation();
@@ -89,6 +95,7 @@ export function useTranscribeJob({
     (request: CreateJobRequest) => {
       const controller = new AbortController();
       controllerRef.current = controller;
+      lastRequestRef.current = request;
       const { signal } = controller;
       // A run that was reset (another file chosen) must not touch the state any more.
       const update = (next: ClientPhase) => {
@@ -103,6 +110,7 @@ export function useTranscribeJob({
         extractOnServer: plan.kind === 'upload-original',
       });
       setClient({ phase: 'preparing' });
+      setStartedAt(Date.now());
 
       void (async () => {
         try {
@@ -154,11 +162,19 @@ export function useTranscribeJob({
     }
   }, [cancelJob, jobId]);
 
+  const retry = useCallback(() => {
+    if (lastRequestRef.current) {
+      start(lastRequestRef.current);
+    }
+  }, [start]);
+
   const reset = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = undefined;
+    lastRequestRef.current = undefined;
     setClient({ phase: 'idle' });
     setRun(undefined);
+    setStartedAt(undefined);
   }, []);
 
   const isActive =
@@ -167,5 +183,16 @@ export function useTranscribeJob({
     client.phase === 'uploading' ||
     (client.phase === 'job' && !jobQuery.isError && (job === undefined || !isTerminalJob(job)));
 
-  return { client, run, job, jobError: jobQuery.error, isActive, start, cancel, reset };
+  return {
+    client,
+    run,
+    job,
+    jobError: jobQuery.error,
+    isActive,
+    startedAt,
+    start,
+    retry,
+    cancel,
+    reset,
+  };
 }

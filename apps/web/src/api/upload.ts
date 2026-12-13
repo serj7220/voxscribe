@@ -61,7 +61,11 @@ export function uploadWithProgress<TSchema extends z.ZodType>({
         parsed = undefined;
       }
       try {
-        resolve(parseApiResponse(xhr.status, parsed, schema));
+        resolve(
+          parseApiResponse(xhr.status, parsed, schema, {
+            retryAfter: xhr.getResponseHeader('Retry-After'),
+          }),
+        );
       } catch (error) {
         reject(error instanceof Error ? error : new Error('Unexpected error', { cause: error }));
       }

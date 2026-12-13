@@ -64,6 +64,46 @@ export const en = {
   'theme.light': 'Light',
   'theme.dark': 'Dark',
 
+  'upload.label': 'Audio or video file',
+  'upload.dropHere': 'Drop an audio or video file here',
+  'upload.dropNow': 'Drop the file to use it',
+  'upload.or': 'or',
+  'upload.choose': 'Choose a file',
+  'upload.replace': 'Choose another file',
+  'upload.clear': 'Remove',
+  'upload.clearLabel': 'Remove {name}',
+  'upload.formats':
+    'MP3, WAV, M4A, OGG, FLAC, MP4, MOV, WebM, MKV — up to {megabytes} MB and {limit}.',
+  'upload.size': 'Size',
+  'upload.type': 'Type',
+  'upload.duration': 'Length',
+  'upload.durationReading': 'Reading…',
+  'upload.durationUnknown': 'Unknown — checked on the server',
+  'upload.kind.audio': '{format} audio',
+  'upload.kind.video': '{format} video',
+
+  'progress.label': 'Progress',
+  'progress.elapsed': 'Elapsed {time}',
+  'progress.finishedIn': 'Finished in {time}',
+  'progress.cancel': 'Cancel',
+
+  'error.tryAgain': 'Try again',
+  'error.offline.title': 'Can’t reach VoxScribe',
+  'error.unavailable.title': 'VoxScribe is updating',
+  'error.busy.title': 'The server is busy',
+  'error.quota.title': 'No minutes left today',
+  'error.rateLimited.title': 'Too many jobs for now',
+  'error.file.title': 'This file can’t be processed',
+  'error.upstream.title': 'The transcription service is having trouble',
+  'error.account.title': 'Sign-in problem',
+  'error.generic.title': 'Something went wrong',
+  'error.serviceUnavailable':
+    'The server is restarting or briefly unavailable, usually for an update. Please try again in a minute.',
+  'error.rateLimited.inAMinute':
+    'You have started too many jobs in a short time. Please try again in a minute.',
+  'error.rateLimited.inMinutes':
+    'You have started too many jobs in a short time. Please try again in {minutes} minutes.',
+
   'apiStatus.loading': 'Checking API…',
   'apiStatus.ok': 'API ok · {build}',
   'apiStatus.error': 'API unavailable: {message}',

@@ -4,8 +4,9 @@ import { Badge } from '../components/ui/Badge';
 import { Card } from '../components/ui/Card';
 import { DemoBanner } from '../demo/DemoBanner';
 import { DEMO_EXAMPLES } from '../demo/examples';
-import { describeDemoMode, formatDuration } from '../demo/format';
+import { describeDemoMode } from '../demo/format';
 import { t } from '../i18n/t';
+import { formatDuration } from '../lib/format';
 
 /** The demo examples — no sign-in, no API call: the results are static files in the bundle. */
 export function DemoListPage() {
