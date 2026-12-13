@@ -283,7 +283,117 @@ describe('TranscribePage — form checks', () => {
   });
 });
 
+describe('TranscribePage — choosing a file', () => {
+  const fileInput = () => screen.getByLabelText<HTMLInputElement>('Audio or video file');
+  /** The drop zone wraps the hidden input. */
+  const dropZone = () => {
+    const zone = fileInput().parentElement;
+    if (!zone) {
+      throw new Error('no drop zone');
+    }
+    return zone;
+  };
+  /** jsdom has no DataTransfer: just the parts react-dropzone reads. */
+  const drop = (file: File) => {
+    const item = { kind: 'file', type: file.type, getAsFile: () => file };
+    fireEvent.drop(dropZone(), {
+      dataTransfer: { files: [file], items: [item], types: ['Files'] },
+    });
+  };
+
+  it('shows a preview with name, type, size and length when a file is dropped', async () => {
+    probeMock.mockResolvedValue(125);
+    renderTranscribePage();
+
+    const file = new File([new Uint8Array(2 * 1024 * 1024)], 'interview.mp3', {
+      type: 'audio/mpeg',
+    });
+    drop(file);
+
+    expect(await screen.findByText('interview.mp3')).toBeDefined();
+    expect(screen.getByText('MP3 audio')).toBeDefined();
+    expect(screen.getByText('2.0 MB')).toBeDefined();
+    expect(await screen.findByText('2:05')).toBeDefined();
+    expect(probeMock).toHaveBeenCalledWith(file);
+    await waitForSubmitEnabled();
+  });
+
+  it('says the length is checked on the server when the browser cannot read it', async () => {
+    probeMock.mockResolvedValue(undefined);
+    renderTranscribePage();
+
+    drop(new File(['video'], 'screen.mkv', { type: 'video/x-matroska' }));
+
+    expect(await screen.findByText('MKV video')).toBeDefined();
+    expect(await screen.findByText('Unknown — checked on the server')).toBeDefined();
+  });
+
+  it('explains a dropped file of the wrong type and uploads nothing', async () => {
+    renderTranscribePage();
+
+    drop(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/file type is not supported/i);
+    expect(fileInput().getAttribute('aria-invalid')).toBe('true');
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.click(submitButton());
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('replaces the file when another one is dropped', async () => {
+    renderTranscribePage();
+
+    drop(new File(['a'], 'first.mp3', { type: 'audio/mpeg' }));
+    expect(await screen.findByText('first.mp3')).toBeDefined();
+    drop(new File(['b'], 'second.wav', { type: 'audio/wav' }));
+
+    expect(await screen.findByText('second.wav')).toBeDefined();
+    expect(screen.queryByText('first.mp3')).toBeNull();
+  });
+
+  it('removes the file and goes back to the empty zone without an error', async () => {
+    renderTranscribePage();
+    drop(new File(['a'], 'talk.mp3', { type: 'audio/mpeg' }));
+    expect(await screen.findByText('talk.mp3')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove talk.mp3' }));
+
+    expect(await screen.findByText('Drop an audio or video file here')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(submitButton().disabled).toBe(true);
+  });
+
+  it('opens the file dialog from a real button, reachable with the keyboard', () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    renderTranscribePage();
+
+    const choose = screen.getByRole('button', { name: 'Choose a file' });
+    choose.focus();
+    expect(document.activeElement).toBe(choose);
+    // Enter or Space on a focused button fires its click.
+    fireEvent.click(choose);
+
+    expect(click).toHaveBeenCalledOnce();
+    expect(click.mock.contexts[0]).toBe(fileInput());
+    click.mockRestore();
+  });
+});
+
 describe('TranscribePage — a job from upload to result', () => {
+  it('shows the elapsed time and Cancel while the job runs, the total once done', async () => {
+    renderTranscribePage();
+    const source = await acceptUpload(await submit());
+    emit(source, { type: 'snapshot', job: pending }, { type: 'stage', stage: 'transcribing' });
+
+    expect(screen.getByText(/^Elapsed \d+:\d\d$/)).toBeDefined();
+    expect(cancelButton()).toBeDefined();
+
+    emit(source, { type: 'completed', result: transcriptResult });
+
+    expect(await screen.findByText(/^Finished in \d+:\d\d$/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
   it('uploads the file as a job, follows its events and shows the transcript', async () => {
     renderTranscribePage();
 
@@ -483,7 +593,46 @@ describe('TranscribePage — errors', () => {
       xhr.respond(503, { error: { code: 'JOB_QUEUE_FULL', message: 'Busy.' } });
     });
 
-    expect(await screen.findByText(/server is busy/i)).toBeDefined();
+    expect(await screen.findByText('The server is busy')).toBeDefined();
+    expect(screen.getByText(/try again in a few minutes/i)).toBeDefined();
+  });
+
+  it('says VoxScribe is updating when the proxy answers during a deploy, and retries', async () => {
+    renderTranscribePage();
+    const file = mp3();
+    const xhr = await submit(file);
+
+    act(() => {
+      xhr.respond(502, '<html>Bad gateway</html>');
+    });
+
+    expect(await screen.findByText('VoxScribe is updating')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // The same request goes up again.
+    await vi.waitFor(() => {
+      expect(FakeXhr.instances).toHaveLength(2);
+    });
+    const body = FakeXhr.last().send.mock.calls[0]?.[0] as FormData;
+    expect((body.get('file') as File).name).toBe(file.name);
+    expect(screen.queryByText('VoxScribe is updating')).toBeNull();
+  });
+
+  it('says when to try again after a rate limit, without a retry button', async () => {
+    renderTranscribePage();
+    const xhr = await submit();
+
+    act(() => {
+      xhr.respond(
+        429,
+        { error: { code: 'RATE_LIMITED', message: 'Too many.' } },
+        { 'Retry-After': '90' },
+      );
+    });
+
+    expect(await screen.findByText('Too many jobs for now')).toBeDefined();
+    expect(screen.getByText(/try again in 2 minutes/i)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('shows a friendly message when the server is unreachable', async () => {

@@ -13,6 +13,7 @@ export class FakeXhr extends EventTarget {
   });
   status = 0;
   responseText = '';
+  private responseHeaders: Record<string, string> = {};
 
   constructor() {
     super();
@@ -33,8 +34,15 @@ export class FakeXhr extends EventTarget {
     );
   }
 
-  respond(status: number, body: unknown) {
+  getResponseHeader(name: string): string | null {
+    return this.responseHeaders[name.toLowerCase()] ?? null;
+  }
+
+  respond(status: number, body: unknown, headers: Record<string, string> = {}) {
     this.status = status;
+    this.responseHeaders = Object.fromEntries(
+      Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
+    );
     this.responseText = typeof body === 'string' ? body : JSON.stringify(body);
     this.dispatchEvent(new Event('load'));
   }

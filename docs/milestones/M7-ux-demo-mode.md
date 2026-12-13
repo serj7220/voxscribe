@@ -214,6 +214,35 @@ name inside a prompt's "Target language" line); and the language-detection test 
   Recognition mistakes are kept as they came out ("For score", "Tyrus", "lui teindit") — the demo shows the real
   app. Sources and commands: `apps/web/src/demo/README.md`.
 
+## Agreed changes (2026-12-13, Phase 3)
+
+- **`react-dropzone` ^20.2.1** (checked 2026-12-13: 20.7M downloads a week, MIT, active, peer `react >= 18`, deps
+  `attr-accept` + `file-selector`) over a hand-written zone — it handles the drag-leave flicker over child
+  elements, folders and drops on the document. 20.2.2 was a day old (`minimumReleaseAge`).
+- **Stepper:** a row of stages from the `sm` breakpoint, a list on a phone.
+
+## Phase 3 notes (as built)
+
+- **Drop zone** (`FileDropzone`): the zone takes drops anywhere and a click on its empty area; the keyboard path is
+  one real "Choose a file" button (the zone is not a focusable `div` with a made-up role, and the "Remove" button
+  can't sit inside another control). The hidden input is labelled "Audio or video file". No validation in the
+  zone: every file — also a wrong type, or the first of several dropped — goes to the form, whose zod schema gives
+  the same messages as before (and as the API).
+- **Preview:** name, type (`MP4 video`, from the MIME type or the extension), size, length. The length comes from
+  the same cached `probeDuration` as the form's check (`useMediaDuration`), so the metadata is read once; an
+  unreadable length says "checked on the server". "Remove" resets the field (no "choose a file" error);
+  dropping or choosing another file replaces it.
+- **Stepper:** an icon per stage (own line icons in `components/ui/icons.tsx`, no icon library), a turning arc on
+  the active one (still under `prefers-reduced-motion`), elapsed time (local clock from the click, "Finished in"
+  after the result), Cancel inside the card.
+- **Error states** (`error-notice.ts`): each code belongs to a kind with a title, a tone and whether "Try again"
+  makes sense — offline, updating (`SERVER_RESTARTING` and the new client code `SERVICE_UNAVAILABLE` = a
+  502/503/504 without our error body, i.e. Caddy or the tunnel while the API restarts), busy, quota (reset time),
+  rate limit (`Retry-After` → "try again in N minutes", no retry button), file, upstream, account, generic.
+  "Try again" sends the last request again; choosing another file clears it.
+- `lib/format.ts`: `formatDuration` (now with hours) and `formatFileSize`, used by the preview, the demo pages and
+  the admin jobs table (three copies before).
+
 ---
 
 ## Definition of Done
@@ -242,5 +271,9 @@ _(Claude Code: add ideas here instead of implementing them.)_
   `deploy.yml`) when the repository goes public — without it the footer has no GitHub link.
 - Phase 7: input and select borders (`border-strong`) are below 3:1 against the surface (WCAG 1.4.11 for
   component boundaries) — decide whether to darken them; the header wraps into two rows at 360 px — check.
+- Phase 7: the row stepper has up to six stages in a 672 px column — "Extracting audio on the server" wraps to
+  three lines; check at `sm`–`md` widths and shorten the label if it looks crowded.
+- Paste a file into the drop zone (`react-dropzone` supports it while focus is inside) — works, not advertised;
+  decide whether to mention it.
 - Phase 5: the demo banner offers "Sign in" to a signed-in user without access too (it leads back to "No access
   yet"); once "Request access" exists, point such users there.

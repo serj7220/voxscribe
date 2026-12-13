@@ -5,6 +5,7 @@ import {
 } from '@voxscribe/shared';
 
 import { ApiRequestError, type ApiRequestErrorCode } from '../../api/client';
+import { t } from '../../i18n/t';
 import { formatMinutes, formatResetTime } from '../auth/quota';
 import { FileTooLargeError } from '../media/prepare-upload';
 import { QuotaExceededError } from './quota-check';
@@ -89,7 +90,18 @@ const messages: Record<ApiRequestErrorCode, string> = {
   HTTP_ERROR: 'Something went wrong. Please try again.',
   INVALID_RESPONSE: 'The server sent an unexpected response. Please try again.',
   NETWORK_ERROR: 'Could not reach the server. Check your connection and try again.',
+  SERVICE_UNAVAILABLE: t('error.serviceUnavailable'),
 };
+
+/** "Try again in 3 minutes" from the server's `Retry-After`. */
+export function getRateLimitedMessage(retryAfterSec: number | undefined): string {
+  if (retryAfterSec === undefined) {
+    return messages.RATE_LIMITED;
+  }
+  return retryAfterSec <= 60
+    ? t('error.rateLimited.inAMinute')
+    : t('error.rateLimited.inMinutes', { minutes: Math.ceil(retryAfterSec / 60) });
+}
 
 export function getMessageForCode(
   code: ApiRequestErrorCode,
@@ -124,7 +136,9 @@ export function getSummaryErrorMessage(error: unknown): string {
 
 export function getTranscribeErrorMessage(error: unknown, context: MessageContext = {}): string {
   if (error instanceof ApiRequestError) {
-    return getMessageForCode(error.code, context);
+    return error.code === 'RATE_LIMITED'
+      ? getRateLimitedMessage(error.retryAfterSec)
+      : getMessageForCode(error.code, context);
   }
   // Raised in the browser before anything is uploaded.
   if (error instanceof FileTooLargeError) {

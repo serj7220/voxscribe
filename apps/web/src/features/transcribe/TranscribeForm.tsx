@@ -4,6 +4,7 @@ import {
   ACCEPTED_AUDIO_MIME_TYPES,
   ACCEPTED_VIDEO_EXTENSIONS,
   ACCEPTED_VIDEO_MIME_TYPES,
+  describeDurationLimit,
   MAX_CLIENT_VIDEO_BYTES,
   MAX_MEDIA_DURATION_SEC,
   type OutputMode,
@@ -13,7 +14,9 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '../../components/ui/Button';
 import { labelClass } from '../../components/ui/field';
+import { t } from '../../i18n/t';
 import { getDefaultTargetLang } from './defaultTargetLang';
+import { FileDropzone } from './FileDropzone';
 import {
   createTranscribeFormSchema,
   type TranscribeFormInput,
@@ -55,8 +58,8 @@ export function TranscribeForm({
   onSubmit,
   onFileChange,
 }: TranscribeFormProps) {
-  const fileInputId = useId();
   const fileErrorId = useId();
+  const fileCheckingId = useId();
 
   // Until the server's limit is known, the hard limit — submitting waits for the real one anyway.
   const effectiveMaxDurationSec = maxDurationSec ?? MAX_MEDIA_DURATION_SEC;
@@ -65,7 +68,7 @@ export function TranscribeForm({
     [effectiveMaxDurationSec],
   );
 
-  const { control, register, handleSubmit, formState, getValues, trigger } = useForm<
+  const { control, register, handleSubmit, formState, getValues, trigger, resetField } = useForm<
     TranscribeFormInput,
     unknown,
     TranscribeFormValues
@@ -97,30 +100,34 @@ export function TranscribeForm({
     <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
       {/* A disabled fieldset disables every control inside it while the request runs. */}
       <fieldset disabled={isPending} className="flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <label htmlFor={fileInputId} className={labelClass}>
-            Audio or video file (MP3, WAV, M4A, OGG, FLAC, MP4, MOV, WebM, MKV — up to {MAX_FILE_MB}{' '}
-            MB)
-          </label>
-          {/* A file input can't be controlled (its value is read-only), so only onChange is wired. */}
+        <div className="flex flex-col gap-2">
+          <p className={labelClass}>{t('upload.label')}</p>
+          {/* A file input can't be controlled (its value is read-only): the zone reports files. */}
           <Controller
             control={control}
             name="file"
-            render={({ field: { name, onBlur, onChange, ref } }) => (
-              <input
-                id={fileInputId}
-                ref={ref}
-                name={name}
-                type="file"
-                accept={ACCEPT}
-                onBlur={onBlur}
-                onChange={(event) => {
-                  onChange(event.target.files?.[0]);
+            render={({ field: { onChange } }) => (
+              <FileDropzone
+                file={file}
+                onFile={(next) => {
+                  onChange(next);
                   onFileChange?.();
                 }}
-                aria-invalid={errors.file !== undefined}
-                aria-describedby={errors.file ? fileErrorId : undefined}
-                className="block w-full rounded-control border border-border-strong bg-surface text-sm text-fg-muted file:mr-4 file:border-0 file:bg-subtle file:px-4 file:py-2 file:text-sm file:font-medium hover:file:bg-muted"
+                onClear={() => {
+                  // Back to "no file" without a "choose a file" error.
+                  resetField('file');
+                  onFileChange?.();
+                }}
+                accept={ACCEPT}
+                limits={t('upload.formats', {
+                  megabytes: MAX_FILE_MB,
+                  limit: describeDurationLimit(effectiveMaxDurationSec),
+                })}
+                disabled={isPending}
+                invalid={errors.file !== undefined}
+                describedBy={
+                  errors.file ? fileErrorId : isCheckingFile ? fileCheckingId : undefined
+                }
               />
             )}
           />
@@ -130,7 +137,9 @@ export function TranscribeForm({
             </p>
           )}
           {isCheckingFile && !errors.file && (
-            <p className="text-sm text-fg-subtle">Checking the file…</p>
+            <p id={fileCheckingId} className="text-sm text-fg-subtle">
+              Checking the file…
+            </p>
           )}
         </div>
 
