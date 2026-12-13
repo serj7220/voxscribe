@@ -1,3 +1,4 @@
+import { AccessRequestsSection } from '../features/admin/AccessRequestsSection';
 import { AccessSection } from '../features/admin/AccessSection';
 import { RecentJobs } from '../features/admin/RecentJobs';
 import { UsageSummary } from '../features/admin/UsageSummary';
@@ -11,6 +12,8 @@ export function AdminPage() {
   return (
     <div className="flex flex-col gap-10">
       <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
+      {/* First: the one thing here that waits for an admin. */}
+      <AccessRequestsSection />
       <UsageSummary />
       <UsersTable />
       <RecentJobs />

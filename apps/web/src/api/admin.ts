@@ -3,6 +3,7 @@ import {
   type AccessAddRequestInput,
   AccessEntrySchema,
   AccessListSchema,
+  AccessRequestListSchema,
   AdminJobsPageSchema,
   type AdminJobsQueryInput,
   AdminSummarySchema,
@@ -18,6 +19,7 @@ export const adminQueryKeys = {
   users: ['admin', 'users'] as const,
   jobs: (filters: AdminJobsFilters) => ['admin', 'jobs', filters] as const,
   access: ['admin', 'access'] as const,
+  accessRequests: ['admin', 'access-requests'] as const,
 };
 
 /** The filters the admin page offers; the cursor and the page size are the query's own. */
@@ -100,5 +102,51 @@ export function useRevokeEmailMutation() {
     mutationFn: (email: string) =>
       apiFetch(`/admin/access/${encodeURIComponent(email)}`, z.undefined(), { method: 'DELETE' }),
     onSuccess: invalidate,
+  });
+}
+
+/** `GET /api/admin/access-requests` — pending requests, oldest first. Also the header badge. */
+export function useAccessRequestsQuery({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: adminQueryKeys.accessRequests,
+    queryFn: ({ signal }) =>
+      apiFetch('/admin/access-requests', AccessRequestListSchema, { signal }),
+    enabled,
+  });
+}
+
+/** After a request is closed: the requests, the allowlist and the summary. */
+function useInvalidateRequests() {
+  const queryClient = useQueryClient();
+  const invalidateAccess = useInvalidateAccess();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminQueryKeys.accessRequests }),
+      invalidateAccess(),
+    ]);
+}
+
+/** `POST /api/admin/access-requests/:email/approve` — adds the email, closes the request. */
+export function useApproveRequestMutation() {
+  const invalidate = useInvalidateRequests();
+  return useMutation({
+    mutationFn: (email: string) =>
+      apiFetch(`/admin/access-requests/${encodeURIComponent(email)}/approve`, z.undefined(), {
+        method: 'POST',
+      }),
+    // Also after a 404 (another admin was faster): the list is out of date either way.
+    onSettled: invalidate,
+  });
+}
+
+/** `DELETE /api/admin/access-requests/:email` — closes the request without access. */
+export function useDismissRequestMutation() {
+  const invalidate = useInvalidateRequests();
+  return useMutation({
+    mutationFn: (email: string) =>
+      apiFetch(`/admin/access-requests/${encodeURIComponent(email)}`, z.undefined(), {
+        method: 'DELETE',
+      }),
+    onSettled: invalidate,
   });
 }

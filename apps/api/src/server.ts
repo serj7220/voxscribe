@@ -3,6 +3,7 @@ import path from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import { createAccessManager } from './access/access-manager';
 import { createFileAccessStore } from './access/access-store';
+import { createFileAccessRequestStore } from './access/request-store';
 import { createAdminStats } from './admin/admin-stats';
 import { createApp } from './app';
 import { createAuditLog } from './audit/audit-log';
@@ -66,7 +67,8 @@ const quota = createQuotaTracker({
   globalDailyMinutes: env.GLOBAL_DAILY_MINUTES,
   seed: restoredUsage.seed,
 });
-// Fails the start-up on a broken access.json: starting without it would lock out everyone it lists.
+// Fails the start-up on a broken access.json (it would lock out everyone it lists) or a broken
+// access-requests.json (it would drop the requests).
 const access = createAccessManager({
   lists: {
     allowedEmails: env.ALLOWED_EMAILS,
@@ -74,6 +76,9 @@ const access = createAccessManager({
     adminEmails: env.ADMIN_EMAILS,
   },
   store: await createFileAccessStore({ file: path.join(env.DATA_DIR, 'access.json') }),
+  requests: await createFileAccessRequestStore({
+    file: path.join(env.DATA_DIR, 'access-requests.json'),
+  }),
   audit,
 });
 const stopRetention = scheduleAuditRetention({

@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type {
   AccessList,
+  AccessRequestList,
   AdminJobsPage,
   AdminSummary,
   AdminUsersResponse,
@@ -133,6 +134,7 @@ function installAdminApi(overrides: FakeRoutes = {}) {
     'GET /api/admin/jobs': json(firstPage),
     'GET /api/admin/jobs?cursor=c1': json(secondPage),
     'GET /api/admin/access': json(accessList),
+    'GET /api/admin/access-requests': json({ requests: [] }),
     ...overrides,
   });
 }
@@ -425,5 +427,101 @@ describe('access section', () => {
     expect(
       screen.getByText(/They stay allowed through the domain example.org in the config/),
     ).toBeDefined();
+  });
+});
+
+describe('pending access requests', () => {
+  const pending: AccessRequestList = {
+    requests: [
+      {
+        email: 'eve@example.com',
+        note: 'I teach French.\nLectures, mostly.',
+        requestedAt: '2026-12-13T09:00:00.000Z',
+      },
+      { email: 'lin@example.com', requestedAt: '2026-12-13T09:30:00.000Z' },
+    ],
+  };
+
+  it('lists the requests with their notes, a count in the heading and on the Admin link', async () => {
+    installAdminApi({ 'GET /api/admin/access-requests': json(pending) });
+    renderApp();
+    await adminHeading();
+
+    const requests = await screen.findByRole('list', { name: 'Pending requests' });
+    expect(within(requests).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(requests).getByText(/I teach French\.\s+Lectures, mostly\./)).toBeDefined();
+    expect(within(requests).getByText('No note.')).toBeDefined();
+    expect(section('Pending requests').textContent).toContain('2 pending');
+    expect(screen.getByRole('link', { name: 'Admin, 2 pending access requests' })).toBeDefined();
+  });
+
+  it('approves a request: the email gets access, the lists are read again', async () => {
+    let requests = pending;
+    const { fetchMock } = installAdminApi({
+      'GET /api/admin/access-requests': () => Response.json(requests),
+      'POST /api/admin/access-requests/eve%40example.com/approve': () => {
+        requests = { requests: pending.requests.slice(1) };
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp();
+    await screen.findByRole('list', { name: 'Pending requests' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve eve@example.com' }));
+
+    expect(await screen.findByText('eve@example.com has access now.')).toBeDefined();
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Approve eve@example.com' })).toBeNull();
+    });
+    expect(calledRoutes(fetchMock)).toContain(
+      'POST /api/admin/access-requests/eve%40example.com/approve',
+    );
+    // The allowlist below is read again too.
+    expect(
+      calledRoutes(fetchMock).filter((route) => route === 'GET /api/admin/access'),
+    ).toHaveLength(2);
+  });
+
+  it('dismisses a request', async () => {
+    const { fetchMock } = installAdminApi({
+      'GET /api/admin/access-requests': json(pending),
+      'DELETE /api/admin/access-requests/lin%40example.com': () =>
+        new Response(null, { status: 204 }),
+    });
+    renderApp();
+    await screen.findByRole('list', { name: 'Pending requests' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss the request of lin@example.com' }));
+
+    expect(await screen.findByText('The request of lin@example.com was dismissed.')).toBeDefined();
+    expect(calledRoutes(fetchMock)).toContain(
+      'DELETE /api/admin/access-requests/lin%40example.com',
+    );
+  });
+
+  it('says so when another admin handled the request first', async () => {
+    installAdminApi({
+      'GET /api/admin/access-requests': json(pending),
+      'POST /api/admin/access-requests/eve%40example.com/approve': json(
+        { error: { code: 'NOT_FOUND', message: 'Gone.' } },
+        404,
+      ),
+    });
+    renderApp();
+    await screen.findByRole('list', { name: 'Pending requests' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve eve@example.com' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This request was already handled.',
+    );
+  });
+
+  it('shows an empty list without a count', async () => {
+    installAdminApi();
+    renderApp();
+
+    expect(await screen.findByText('No pending requests.')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Admin' })).toBeDefined();
   });
 });

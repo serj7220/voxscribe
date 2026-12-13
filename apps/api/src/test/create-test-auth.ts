@@ -4,6 +4,7 @@ import { pino } from 'pino';
 
 import { type AccessManager, createAccessManager } from '../access/access-manager';
 import { type AccessStore, createMemoryAccessStore } from '../access/access-store';
+import { type AccessRequestStore, createMemoryAccessRequestStore } from '../access/request-store';
 import type { AuthOptions } from '../app';
 import { type AuditLog, createAuditLog } from '../audit/audit-log';
 import { createMemoryAuditSink } from '../audit/audit-sink';
@@ -69,10 +70,11 @@ export function createTestAccess(
   lists: AccessLists = TEST_ACCESS_LISTS,
   {
     store = createMemoryAccessStore(),
+    requests = createMemoryAccessRequestStore(),
     audit = createAuditLog({ sink: createMemoryAuditSink(), logger: pino({ level: 'silent' }) }),
-  }: { store?: AccessStore; audit?: AuditLog } = {},
+  }: { store?: AccessStore; requests?: AccessRequestStore; audit?: AuditLog } = {},
 ): AccessManager {
-  return createAccessManager({ lists, store, audit });
+  return createAccessManager({ lists, store, requests, audit });
 }
 
 /** Plenty of minutes, so only the tests about the quota ever reach it. */

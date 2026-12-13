@@ -69,7 +69,7 @@ describe('route guard', () => {
     const { location } = renderApp('/transcribe');
 
     expect(await screen.findByRole('heading', { name: 'No access yet' })).toBeDefined();
-    expect(screen.getByText('eve@example.com')).toBeDefined();
+    expect(screen.getByText(/signed in as eve@example\.com/)).toBeDefined();
     expect(location()).toBe('/transcribe');
     expect(screen.queryByRole('heading', { name: 'VoxScribe', level: 1 })).toBeNull();
   });

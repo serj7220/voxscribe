@@ -13,6 +13,8 @@ export interface RateLimitsOptions {
   auth: RateLimit;
   /** `POST /api/jobs` per user: each job may cost money, even within the daily minutes. */
   createJob: RateLimit;
+  /** `POST /api/access-requests` per user: a request is kept for admins to read. */
+  accessRequest: RateLimit;
   /** Every `/api` request per IP: a ceiling for anything else (polling loops, scripts). */
   api: RateLimit;
 }
@@ -20,12 +22,14 @@ export interface RateLimitsOptions {
 export const DEFAULT_RATE_LIMITS: RateLimitsOptions = {
   auth: { limit: 20, windowMs: 15 * 60 * 1000 },
   createJob: { limit: 10, windowMs: 60 * 60 * 1000 },
+  accessRequest: { limit: 3, windowMs: 24 * 60 * 60 * 1000 },
   api: { limit: 300, windowMs: 5 * 60 * 1000 },
 };
 
 export interface RateLimits {
   auth: RequestHandler;
   createJob: RequestHandler;
+  accessRequest: RequestHandler;
   api: RequestHandler;
 }
 
@@ -78,6 +82,12 @@ export function createRateLimits(options: RateLimitsOptions = DEFAULT_RATE_LIMIT
     createJob: limiter(options.createJob, {
       message: 'You have started too many jobs in a short time. Please wait and try again.',
       // Runs after `requireAllowed`, so there is always a user here.
+      keyGenerator: (req) => req.user?.id ?? 'anonymous',
+    }),
+    accessRequest: limiter(options.accessRequest, {
+      message: 'You have sent several access requests today. Please wait for an answer.',
+      // Runs after `requireAuth`. In memory: a restart resets it — one pending request per
+      // email already keeps the list short.
       keyGenerator: (req) => req.user?.id ?? 'anonymous',
     }),
     api: limiter(options.api, { message: 'Too many requests. Please wait and try again.' }),

@@ -219,6 +219,7 @@ describe('rate limits', () => {
         rateLimits: {
           auth: { limit: 100, windowMs: 60_000 },
           createJob: { limit: 2, windowMs: 60_000 },
+          accessRequest: { limit: 100, windowMs: 60_000 },
           api: { limit: 100, windowMs: 60_000 },
         },
       },
@@ -244,6 +245,7 @@ describe('rate limits', () => {
           rateLimits: {
             auth: { limit: 2, windowMs: 60_000 },
             createJob: { limit: 100, windowMs: 60_000 },
+            accessRequest: { limit: 100, windowMs: 60_000 },
             api: { limit: 100, windowMs: 60_000 },
           },
         },
@@ -303,6 +305,7 @@ describe('rate limits', () => {
         rateLimits: {
           auth: { limit: 100, windowMs: 60_000 },
           createJob: { limit: 100, windowMs: 60_000 },
+          accessRequest: { limit: 100, windowMs: 60_000 },
           api: { limit: 1, windowMs: 60_000 },
         },
       },

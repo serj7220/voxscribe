@@ -1,14 +1,36 @@
 import { Link, NavLink, useLocation } from 'react-router';
 
+import { useAccessRequestsQuery } from '../../api/admin';
 import { useMeQuery } from '../../api/auth';
 import { UserMenu } from '../../features/auth/UserMenu';
 import { t } from '../../i18n/t';
 import { ThemeToggle } from '../../theme/ThemeToggle';
 import { LogoMark } from '../brand/LogoMark';
 import { buttonClass } from '../ui/Button';
+import { cx } from '../ui/cx';
 
 const navLinkClass =
   'rounded-control px-3 py-1.5 text-sm font-medium text-fg-muted hover:bg-subtle hover:text-fg aria-[current=page]:bg-subtle aria-[current=page]:text-fg';
+
+/** "Admin", with the number of access requests waiting — rendered for admins only. */
+function AdminNavLink() {
+  const count = useAccessRequestsQuery().data?.requests.length ?? 0;
+  return (
+    <NavLink
+      to="/admin"
+      // The number alone would be read as "Admin 2": the label says what it counts.
+      aria-label={count > 0 ? t('nav.adminPending', { count }) : undefined}
+      className={cx(navLinkClass, 'inline-flex items-center gap-1.5')}
+    >
+      {t('nav.admin')}
+      {count > 0 && (
+        <span className="rounded-full bg-accent px-1.5 text-xs leading-5 text-on-accent tabular-nums">
+          {count}
+        </span>
+      )}
+    </NavLink>
+  );
+}
 
 /**
  * Logo, the sections (the app's only for users who may use them, the demo for everyone), the
@@ -51,9 +73,7 @@ export function SiteHeader() {
             </li>
             {user?.allowed && user.role === 'admin' && (
               <li>
-                <NavLink to="/admin" className={navLinkClass}>
-                  {t('nav.admin')}
-                </NavLink>
+                <AdminNavLink />
               </li>
             )}
           </ul>
