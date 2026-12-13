@@ -243,6 +243,40 @@ name inside a prompt's "Target language" line); and the language-detection test 
 - `lib/format.ts`: `formatDuration` (now with hours) and `formatFileSize`, used by the preview, the demo pages and
   the admin jobs table (three copies before).
 
+## Agreed changes (2026-12-13, Phase 4)
+
+- **`idb-keyval` ^6.3.0** (17.8M downloads a week, Apache-2.0) for the storage, **`fake-indexeddb` ^6.2.9** (dev,
+  15.8M a week, Apache-2.0) in the tests — the store's tests run through the real IndexedDB code path.
+- **History per account:** entries are keyed `[userId, jobId]`; another account in the same browser doesn't see
+  them, and signing out drops them from memory (they stay in IndexedDB until "Clear history").
+- **Duration from the server:** `TranscribeResponse.durationSec` (optional, shared) — the length ffprobe measured,
+  the one the quota was charged for; absent without ffmpeg. It reaches the browser in the `completed` event, so
+  the history and the result's meta line show it.
+
+## Phase 4 notes (as built)
+
+- **Store** (`features/history/history-store.ts`): entries are parsed with a strict-shaped zod schema on read
+  (an entry from another version or edited by hand is skipped); 20 per account, the oldest dropped on save;
+  saving a job that is already there keeps its time and its summary; every failure becomes
+  `HistoryUnavailableError` and IndexedDB is opened on first use, so a browser without it only loses the history.
+  The entry holds the `TranscribeResponse` and an optional summary — no file name exists in either.
+- **Hooks** (`useHistory.ts`): TanStack Query over the store (async storage like the API: loading/error states,
+  one cache for both pages, invalidation after a change); the store comes from a React context, so tests pass
+  one over a fresh fake database. A failed save is silent on the Transcribe page — the history page says the
+  history is unavailable.
+- **Saving:** the Transcribe page saves each completed job (time = the browser's, as the `completed` event carries
+  none) and adds a summary made with "Summarize" to its entry.
+- **Pages** (lazy chunks): `/history` — newest first, the "Stored only in this browser" note, delete per entry,
+  "Clear history" with the first real `Dialog` (confirm), deletes announced in a live region and the focus moved
+  to the heading; `/history/:id` — the result as on the Transcribe page with its saved summary, no "Summarize"
+  (the job is gone from the server). Header link "History" for allowed users.
+- **Downloads** (`download.ts`, `DownloadButtons`): `.txt` and `.md` for the output and for the transcript under a
+  translation/summary; name `voxscribe-<local date>-<HHmm>-<mode>[-transcript].<ext>`; Markdown = heading
+  (`describeResult`), a line with date and length, the text as it is. The time is the entry's (history) or the
+  click's (a fresh result, the demo).
+- `describeResult` moved from `demo/format.ts` to `features/transcribe/describe-result.ts` (catalogue keys
+  `result.*`); `formatDateTime` moved to `lib/format.ts`.
+
 ---
 
 ## Definition of Done
@@ -273,6 +307,10 @@ _(Claude Code: add ideas here instead of implementing them.)_
   component boundaries) — decide whether to darken them; the header wraps into two rows at 360 px — check.
 - Phase 7: the row stepper has up to six stages in a 672 px column — "Extracting audio on the server" wraps to
   three lines; check at `sm`–`md` widths and shorten the label if it looks crowded.
+- History: "Summarize" on a saved entry while its job still lives on the server (30 min) — not offered now; a
+  summary made on the Transcribe page is kept with the entry.
+- History: Markdown downloads put the text in as it is — a transcript line starting with `#` or `-` renders as
+  Markdown; escape it if that ever matters.
 - Paste a file into the drop zone (`react-dropzone` supports it while focus is inside) — works, not advertised;
   decide whether to mention it.
 - Phase 5: the demo banner offers "Sign in" to a signed-in user without access too (it leads back to "No access

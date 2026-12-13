@@ -1,16 +1,27 @@
-import { getLanguage, getSummarySource, type TranscribeResponse } from '@voxscribe/shared';
+import {
+  getLanguage,
+  getSummarySource,
+  type SummaryResponse,
+  type TranscribeResponse,
+} from '@voxscribe/shared';
 import { useEffect, useRef } from 'react';
 
 import { Card } from '../../components/ui/Card';
+import { formatDuration } from '../../lib/format';
 import { CopyButton } from './CopyButton';
-import { SummaryPanel } from './SummaryPanel';
+import { DownloadButtons } from './DownloadButtons';
+import { SummaryPanel, SummaryView } from './SummaryPanel';
 import { TextBlock } from './TextBlock';
 
 const outputTitle = { translation: 'Translation', summary: 'Summary' } as const;
 
-/** "gpt-4o-transcribe · claude-sonnet-5 · 3.2 s · 1200 → 340 tokens" */
+/** "2:05 · gpt-4o-transcribe · claude-sonnet-5 · 3.2 s · 1200 → 340 tokens" */
 function metaLine(result: TranscribeResponse): string {
-  const parts: string[] = [result.models.transcription];
+  const parts: string[] = [];
+  if (result.durationSec !== undefined) {
+    parts.push(formatDuration(result.durationSec));
+  }
+  parts.push(result.models.transcription);
   if (result.mode !== 'transcript') {
     parts.push(result.models.llm);
   }
@@ -33,6 +44,12 @@ export interface ResultViewProps {
    * that opens with it (the demo), where it would skip what is above.
    */
   focusOnShow?: boolean;
+  /** When the result was made (ISO), for the downloaded file names. */
+  finishedAt?: string | undefined;
+  /** A summary made earlier (the history): shown instead of the "Summarize" button. */
+  summary?: SummaryResponse | undefined;
+  /** A new summary arrived. */
+  onSummary?: ((summary: SummaryResponse) => void) | undefined;
 }
 
 /**
@@ -40,7 +57,14 @@ export interface ResultViewProps {
  * goes into a collapsible section below it. In transcript mode the transcript is the output.
  * A transcript or a translation can be summarized on top; a recording without speech can't.
  */
-export function ResultView({ jobId, result, focusOnShow = true }: ResultViewProps) {
+export function ResultView({
+  jobId,
+  result,
+  focusOnShow = true,
+  finishedAt,
+  summary,
+  onSummary,
+}: ResultViewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Move focus to the new content: keyboard and screen reader users land on the result
@@ -60,15 +84,27 @@ export function ResultView({ jobId, result, focusOnShow = true }: ResultViewProp
 
   return (
     <Card as="article" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
           {heading}
         </h2>
-        <CopyButton text={mainText} what={result.mode} />
+        <div className="flex flex-wrap items-center gap-1">
+          <CopyButton text={mainText} what={result.mode} />
+          <DownloadButtons
+            result={result}
+            part="output"
+            finishedAt={finishedAt}
+            what={result.mode}
+          />
+        </div>
       </div>
       <TextBlock text={mainText} />
 
-      {jobId !== undefined && canSummarize && <SummaryPanel jobId={jobId} />}
+      {summary !== undefined ? (
+        <SummaryView summary={summary} />
+      ) : (
+        jobId !== undefined && canSummarize && <SummaryPanel jobId={jobId} onSummary={onSummary} />
+      )}
 
       {result.mode !== 'transcript' && (
         <details className="rounded-control border border-border px-4 py-2">
@@ -76,8 +112,14 @@ export function ResultView({ jobId, result, focusOnShow = true }: ResultViewProp
             Original transcript
           </summary>
           <div className="mt-3 flex flex-col gap-3">
-            <div className="self-end">
+            <div className="flex flex-wrap items-center gap-1 self-end">
               <CopyButton text={result.transcript} what="transcript" />
+              <DownloadButtons
+                result={result}
+                part="transcript"
+                finishedAt={finishedAt}
+                what="transcript"
+              />
             </div>
             <TextBlock text={result.transcript} />
           </div>

@@ -1,7 +1,10 @@
+import { useEffect } from 'react';
+
 import { useMeQuery } from '../api/auth';
 import { useMaxDurationSec } from '../api/config';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
+import { useSaveSummaryToHistory, useSaveToHistory } from '../features/history/useHistory';
 import {
   describeJobFailure,
   describeTranscribeError,
@@ -29,6 +32,23 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
   });
   const { client, run, job, jobError, isActive, startedAt } = transcription;
   const steps = buildProgressSteps(client, run, job);
+
+  // Every finished result goes into the local history (a failure there is silent: the history
+  // page says it is unavailable). Saving the same job again is harmless — one entry per job.
+  const { mutate: saveToHistory } = useSaveToHistory();
+  const { mutate: saveSummaryToHistory } = useSaveSummaryToHistory();
+  const completed = job?.status === 'completed' ? job : undefined;
+  useEffect(() => {
+    if (completed?.result) {
+      // The browser's time: the 'completed' event carries none, and the snapshot's `updatedAt`
+      // is from before it.
+      saveToHistory({
+        id: completed.id,
+        savedAt: new Date().toISOString(),
+        result: completed.result,
+      });
+    }
+  }, [completed, saveToHistory]);
 
   const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
   const messageContext = { maxDurationSec, quotaResetsAt: quota?.resetsAt };
@@ -88,8 +108,15 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
       </div>
 
       {/* Keyed by the job: a new result starts with a fresh summary panel (and aborts the old request). */}
-      {job?.status === 'completed' && job.result && (
-        <ResultView key={job.id} jobId={job.id} result={job.result} />
+      {completed?.result && (
+        <ResultView
+          key={completed.id}
+          jobId={completed.id}
+          result={completed.result}
+          onSummary={(summary) => {
+            saveSummaryToHistory({ id: completed.id, summary });
+          }}
+        />
       )}
     </section>
   );

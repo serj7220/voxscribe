@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { Badge } from '../components/ui/Badge';
 import { DemoBanner } from '../demo/DemoBanner';
 import { findDemoExample } from '../demo/examples';
-import { describeDemoMode } from '../demo/format';
+import { describeResult } from '../features/transcribe/describe-result';
 import { ResultView } from '../features/transcribe/ResultView';
 import { t } from '../i18n/t';
 import { formatDuration } from '../lib/format';
@@ -27,7 +27,7 @@ export function DemoPage() {
       </Link>
       <header className="flex flex-col gap-3">
         <Badge tone="accent" className="self-start">
-          {describeDemoMode(example.result)}
+          {describeResult(example.result)}
         </Badge>
         <h1 className="text-3xl font-semibold tracking-tight">{example.title}</h1>
         <p className="text-fg-muted">{example.description}</p>

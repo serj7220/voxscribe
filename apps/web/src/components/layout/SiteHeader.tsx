@@ -37,6 +37,13 @@ export function SiteHeader() {
                 </NavLink>
               </li>
             )}
+            {user?.allowed && (
+              <li>
+                <NavLink to="/history" className={navLinkClass}>
+                  {t('nav.history')}
+                </NavLink>
+              </li>
+            )}
             <li>
               <NavLink to="/demo" className={navLinkClass}>
                 {t('nav.demo')}

@@ -12,7 +12,7 @@ import { RootLayout } from './RootLayout';
 
 /**
  * A page in its own chunk, fetched when it is first shown — the demo pages carry the demo
- * texts, which nobody else needs. `React.lazy` rather than a route `lazy`: that one would make
+ * texts, which nobody else needs; the history pages are for signed-in users only. `React.lazy` rather than a route `lazy`: that one would make
  * the router wait for the chunk before the first render (and want a `HydrateFallback`).
  */
 function lazyPage(load: () => Promise<ComponentType>): ComponentType {
@@ -34,6 +34,10 @@ function lazyPage(load: () => Promise<ComponentType>): ComponentType {
 
 const DemoListPage = lazyPage(async () => (await import('../pages/DemoListPage')).DemoListPage);
 const DemoPage = lazyPage(async () => (await import('../pages/DemoPage')).DemoPage);
+const HistoryPage = lazyPage(async () => (await import('../pages/HistoryPage')).HistoryPage);
+const HistoryEntryPage = lazyPage(
+  async () => (await import('../pages/HistoryEntryPage')).HistoryEntryPage,
+);
 
 /** Exported for tests, which mount the same tree in a memory router. */
 export const routes: RouteObject[] = [
@@ -50,6 +54,9 @@ export const routes: RouteObject[] = [
         Component: RequireAuth,
         children: [
           { path: 'transcribe', Component: TranscribePage },
+          // The history is per account, though it lives in the browser.
+          { path: 'history', Component: HistoryPage },
+          { path: 'history/:id', Component: HistoryEntryPage },
           { path: 'admin', Component: RequireAdmin },
         ],
       },

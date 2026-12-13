@@ -13,7 +13,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import { fieldClass, labelClass } from '../../components/ui/field';
-import { formatDateTime, getAdminErrorMessage } from './format';
+import { formatDateTime } from '../../lib/format';
+import { getAdminErrorMessage } from './format';
 
 const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1);
 
