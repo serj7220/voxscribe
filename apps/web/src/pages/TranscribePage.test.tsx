@@ -8,11 +8,14 @@ import type {
   Quota,
   TranscribeResponse,
 } from '@voxscribe/shared';
+import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { meQueryKey } from '../api/auth';
 import { configQueryKey } from '../api/config';
 import { formatResetTime } from '../features/auth/quota';
+import { createHistoryStore, type HistoryStore } from '../features/history/history-store';
+import { HistoryStoreContext } from '../features/history/useHistory';
 import { probeDuration } from '../features/media/probe-duration';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
 import { TranscribePage } from './TranscribePage';
@@ -41,7 +44,8 @@ const plentyOfMinutes: Quota = {
 function renderTranscribePage({
   config = { maxMediaDurationSec: 3600 },
   quota = plentyOfMinutes,
-}: { config?: ConfigResponse | 'fetch'; quota?: Quota } = {}) {
+  history = createHistoryStore(),
+}: { config?: ConfigResponse | 'fetch'; quota?: Quota; history?: HistoryStore } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (config !== 'fetch') {
     queryClient.setQueryData(configQueryKey, config);
@@ -60,7 +64,9 @@ function renderTranscribePage({
   // jsdom can't run ffmpeg.wasm; the browser-extraction decisions have their own tests.
   return render(
     <QueryClientProvider client={queryClient}>
-      <TranscribePage canExtractInBrowser={false} />
+      <HistoryStoreContext value={history}>
+        <TranscribePage canExtractInBrowser={false} />
+      </HistoryStoreContext>
     </QueryClientProvider>,
   );
 }
@@ -149,6 +155,8 @@ const transcriptResult: TranscribeResponse = {
 
 beforeEach(() => {
   installNetworkFakes();
+  // A fresh, empty local history per test.
+  vi.stubGlobal('indexedDB', new IDBFactory());
   probeMock.mockReset();
   probeMock.mockResolvedValue(125);
 });
@@ -380,6 +388,26 @@ describe('TranscribePage — choosing a file', () => {
 });
 
 describe('TranscribePage — a job from upload to result', () => {
+  it('keeps the finished result in the local history, without the file name', async () => {
+    const history = createHistoryStore();
+    renderTranscribePage({ history });
+    const source = await acceptUpload(await submit());
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      { type: 'stage', stage: 'transcribing' },
+      { type: 'completed', result: transcriptResult },
+    );
+    expect(await screen.findByText('Hello, world.')).toBeDefined();
+
+    await vi.waitFor(async () => {
+      expect(await history.list('dev:ada@example.com')).toHaveLength(1);
+    });
+    const [entry] = await history.list('dev:ada@example.com');
+    expect(entry).toMatchObject({ id: JOB_ID, result: transcriptResult });
+    expect(JSON.stringify(entry)).not.toContain('talk.mp3');
+  });
+
   it('shows the elapsed time and Cancel while the job runs, the total once done', async () => {
     renderTranscribePage();
     const source = await acceptUpload(await submit());

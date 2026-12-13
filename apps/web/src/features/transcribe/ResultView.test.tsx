@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { SummaryResponse, TranscribeResponse } from '@voxscribe/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ResultView } from './ResultView';
+import { ResultView, type ResultViewProps } from './ResultView';
 
 const JOB_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -45,11 +45,11 @@ const summaryResponse: SummaryResponse = {
   processingMs: 900,
 };
 
-function renderResult(result: TranscribeResponse) {
+function renderResult(result: TranscribeResponse, props: Partial<ResultViewProps> = {}) {
   const queryClient = new QueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
-      <ResultView jobId={JOB_ID} result={result} />
+      <ResultView jobId={JOB_ID} result={result} {...props} />
     </QueryClientProvider>,
   );
 }
@@ -247,6 +247,25 @@ describe('ResultView', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it('hands the new summary on, e.g. to the history', async () => {
+      mockFetch(answer(summaryResponse));
+      const onSummary = vi.fn();
+      renderResult(transcriptResult, { onSummary });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Summarize' }));
+
+      await vi.waitFor(() => {
+        expect(onSummary).toHaveBeenCalledWith(summaryResponse);
+      });
+    });
+
+    it('shows a summary made earlier instead of the button', () => {
+      renderResult(transcriptResult, { summary: summaryResponse });
+
+      expect(screen.getByText('A greeting.')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Summarize' })).toBeNull();
+    });
+
     it('aborts the request when the result goes away', async () => {
       const fetchMock = mockFetch(() => new Promise<Response>(() => undefined));
       const { unmount } = renderResult(transcriptResult);
@@ -259,5 +278,55 @@ describe('ResultView', () => {
 
       expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     });
+  });
+
+  describe('downloads', () => {
+    /** The file the page handed to the browser: name and text. */
+    function captureDownload() {
+      const blobs: Blob[] = [];
+      vi.stubGlobal('URL', {
+        ...URL,
+        createObjectURL: vi.fn((blob: Blob) => {
+          blobs.push(blob);
+          return 'blob:result';
+        }),
+        revokeObjectURL: vi.fn(),
+      });
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      return {
+        fileName: () => (click.mock.contexts[0] as HTMLAnchorElement | undefined)?.download,
+        text: () => blobs[0]?.text(),
+      };
+    }
+
+    it('downloads the output as plain text, named after the date and the mode', async () => {
+      const download = captureDownload();
+      renderResult(translationResult, { finishedAt: '2026-12-13T14:32:00' });
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Download the translation as plain text' }),
+      );
+
+      expect(download.fileName()).toBe('voxscribe-2026-12-13-1432-translation.txt');
+      expect(await download.text()).toBe('Hallo, Welt.\n');
+    });
+
+    it('downloads the transcript under a translation as Markdown', async () => {
+      const download = captureDownload();
+      renderResult(translationResult, { finishedAt: '2026-12-13T14:32:00' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download the transcript as Markdown' }));
+
+      expect(download.fileName()).toBe('voxscribe-2026-12-13-1432-translation-transcript.md');
+      expect(await download.text()).toMatch(/^# Transcript · English\n[\s\S]*Hello, world\.\n$/);
+    });
+  });
+
+  it('shows the recording length the server measured in the meta line', () => {
+    renderResult({ ...transcriptResult, durationSec: 125 });
+
+    expect(screen.getByText('2:05 · fake · 0.0 s')).toBeDefined();
   });
 });

@@ -220,6 +220,8 @@ describe('createJobRunner — lifecycle with the real pipeline', () => {
       mimeType: 'audio/mpeg',
       buffer: Buffer.from('extracted audio'),
     });
+    // The measured length is part of the result (the browser keeps it in its history).
+    expect(events.at(-1)).toMatchObject({ type: 'completed', result: { durationSec: 120 } });
     expect(await exists(input.tempDir)).toBe(false);
   });
 

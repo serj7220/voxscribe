@@ -18,17 +18,6 @@ export function formatUsd(value: number | null): string {
   return value === null ? 'unknown' : usd.format(value);
 }
 
-/** An ISO time in the viewer's own time zone, e.g. `30 Nov 2026, 10:15`. */
-export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 /** What to show for a failed admin request. */
 export function getAdminErrorMessage(error: unknown): string {
   return getMessageForCode(error instanceof ApiRequestError ? error.code : 'INTERNAL_ERROR');

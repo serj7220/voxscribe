@@ -78,6 +78,8 @@ export function useLogoutMutation() {
     onSuccess: () => {
       // Every `jobQueryKey(…)` — written out, since `jobs.ts` already imports from this module.
       queryClient.removeQueries({ queryKey: ['job'] });
+      // The local history read into memory (it stays in IndexedDB, keyed by the account).
+      queryClient.removeQueries({ queryKey: ['history'] });
       queryClient.setQueryData<MeResponse>(meQueryKey, { user: null });
     },
   });

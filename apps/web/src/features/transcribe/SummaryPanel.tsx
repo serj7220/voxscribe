@@ -1,5 +1,5 @@
-import { getLanguage } from '@voxscribe/shared';
-import { useEffect, useRef } from 'react';
+import { getLanguage, type SummaryResponse } from '@voxscribe/shared';
+import { type RefObject, useEffect, useRef } from 'react';
 
 import { useSummaryMutation } from '../../api/jobs';
 import { Alert } from '../../components/ui/Alert';
@@ -8,15 +8,37 @@ import { CopyButton } from './CopyButton';
 import { getSummaryErrorMessage } from './errorMessages';
 import { TextBlock } from './TextBlock';
 
+export interface SummaryViewProps {
+  summary: SummaryResponse;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}
+
+/** A summary under its result — a new one, or one kept in the history. */
+export function SummaryView({ summary: { lang, summary }, headingRef }: SummaryViewProps) {
+  return (
+    <section className="flex flex-col gap-3 rounded-control border border-border bg-subtle p-4">
+      <div className="flex items-center justify-between gap-4">
+        <h3 ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
+          {lang === 'auto' ? 'Summary' : `Summary · ${getLanguage(lang).name}`}
+        </h3>
+        <CopyButton text={summary} what="summary" />
+      </div>
+      <TextBlock text={summary} />
+    </section>
+  );
+}
+
 export interface SummaryPanelProps {
   jobId: string;
+  /** A summary arrived — e.g. to keep it in the history with its result. */
+  onSummary?: ((summary: SummaryResponse) => void) | undefined;
 }
 
 /**
  * "Summarize" on a finished transcript or translation: one request, the summary below the
  * result. The server decides what to summarize and in which language (`getSummarySource`).
  */
-export function SummaryPanel({ jobId }: SummaryPanelProps) {
+export function SummaryPanel({ jobId, onSummary }: SummaryPanelProps) {
   const summary = useSummaryMutation(jobId);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -29,25 +51,18 @@ export function SummaryPanel({ jobId }: SummaryPanelProps) {
   }, [summary.data]);
 
   if (summary.data) {
-    const { lang, summary: text } = summary.data;
-    return (
-      <section className="flex flex-col gap-3 rounded-control border border-border bg-subtle p-4">
-        <div className="flex items-center justify-between gap-4">
-          <h3 ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
-            {lang === 'auto' ? 'Summary' : `Summary · ${getLanguage(lang).name}`}
-          </h3>
-          <CopyButton text={text} what="summary" />
-        </div>
-        <TextBlock text={text} />
-      </section>
-    );
+    return <SummaryView summary={summary.data} headingRef={headingRef} />;
   }
 
   return (
     <div className="flex flex-col gap-2">
       <Button
         onClick={() => {
-          summary.mutate();
+          summary.mutate(undefined, {
+            onSuccess: (data) => {
+              onSummary?.(data);
+            },
+          });
         }}
         disabled={summary.isPending}
         className="self-start disabled:cursor-wait"

@@ -1,5 +1,6 @@
 import { useAdminUsersQuery } from '../../api/admin';
-import { formatDateTime, formatMinutes, formatUsd, getAdminErrorMessage } from './format';
+import { formatDateTime } from '../../lib/format';
+import { formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 import { tdClass, thClass } from './table';
 
 /** This month's usage per email, most minutes first (the server's order). */

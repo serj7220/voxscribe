@@ -51,7 +51,11 @@ export function createJobPipeline(deps: JobPipelineDeps): JobPipeline {
     );
 
     return {
-      response,
+      // The length goes into the result too: the browser keeps it in the local history.
+      response:
+        prepared.durationSec !== undefined && prepared.durationSec > 0
+          ? { ...response, durationSec: prepared.durationSec }
+          : response,
       stats: { ...stats, extracted: prepared.extracted, durationSec: prepared.durationSec },
     };
   };

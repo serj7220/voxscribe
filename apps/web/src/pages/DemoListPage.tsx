@@ -4,7 +4,7 @@ import { Badge } from '../components/ui/Badge';
 import { Card } from '../components/ui/Card';
 import { DemoBanner } from '../demo/DemoBanner';
 import { DEMO_EXAMPLES } from '../demo/examples';
-import { describeDemoMode } from '../demo/format';
+import { describeResult } from '../features/transcribe/describe-result';
 import { t } from '../i18n/t';
 import { formatDuration } from '../lib/format';
 
@@ -21,7 +21,7 @@ export function DemoListPage() {
         {DEMO_EXAMPLES.map((example) => (
           <Card as="li" key={example.id} className="flex flex-col gap-3">
             <Badge tone="accent" className="self-start">
-              {describeDemoMode(example.result)}
+              {describeResult(example.result)}
             </Badge>
             <h2 className="text-lg font-semibold">
               {/* The whole title is the link; the card's other text describes it. */}

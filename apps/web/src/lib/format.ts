@@ -20,3 +20,14 @@ export function formatFileSize(bytes: number): string {
   }
   return `${String(Math.max(1, Math.round(bytes / KB)))} KB`;
 }
+
+/** An ISO time in the viewer's own time zone, e.g. `30 Nov 2026, 10:15`. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

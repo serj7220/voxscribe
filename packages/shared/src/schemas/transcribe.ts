@@ -57,6 +57,11 @@ const ResponseBaseSchema = z.object({
   transcript: z.string(),
   /** Total server-side time for transcription and the LLM step, in milliseconds. */
   processingMs: z.number().int().nonnegative(),
+  /**
+   * The recording's length as the server measured it (ffprobe) — the length the quota was
+   * charged for. Absent when the server could not measure it (no ffmpeg).
+   */
+  durationSec: z.number().positive().optional(),
 });
 
 /** Model ids, e.g. `gpt-4o-transcribe` (`fake` in tests and demos). */
