@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { useMeQuery } from '../api/auth';
 import { useMaxDurationSec } from '../api/config';
@@ -52,6 +52,9 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
 
   const cancelled = client.phase === 'cancelled' || job?.status === 'cancelled';
   const messageContext = { maxDurationSec, quotaResetsAt: quota?.resetsAt };
+  // What failed — a stable object per failure, so the focus moves once, not on every render.
+  const failure =
+    client.phase === 'failed' ? client.error : job?.status === 'failed' ? job.error : jobError;
   let error: ErrorNotice | undefined;
   if (client.phase === 'failed') {
     error = describeTranscribeError(client.error, messageContext);
@@ -60,6 +63,15 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
   } else if (jobError) {
     error = describeTranscribeError(jobError, messageContext);
   }
+
+  // The form is disabled while a job runs, so the focus is lost by the time it fails: move it to
+  // the message, as to a result, so a keyboard user carries on from there ("Try again" is next).
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failure) {
+      errorRef.current?.focus();
+    }
+  }, [failure]);
 
   return (
     <section className="mx-auto flex max-w-2xl flex-col gap-8">
@@ -92,7 +104,13 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
           {steps && <span className="sr-only">{describeActiveStep(steps)}</span>}
           {cancelled && <p className="text-fg-muted">{t('progress.cancelled')}</p>}
           {error !== undefined && (
-            <Alert tone={error.tone} title={error.title} className="flex flex-col gap-1">
+            <Alert
+              ref={errorRef}
+              tabIndex={-1}
+              tone={error.tone}
+              title={error.title}
+              className="flex flex-col gap-1 outline-none"
+            >
               <p>{error.message}</p>
               {error.canRetry && (
                 <Button size="sm" onClick={transcription.retry} className="mt-2 self-start">

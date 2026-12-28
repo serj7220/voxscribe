@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../app/query-client';
 import { routes } from '../app/router';
+import { expectNoAxeViolations } from '../test/axe';
 import { installFakeApi } from '../test/fake-api';
 import { installNetworkFakes } from '../test/fakes';
 
@@ -114,5 +115,38 @@ describe('links to the legal pages', () => {
     expect(within(main).getByRole('link', { name: 'Terms of use' }).getAttribute('href')).toBe(
       '/terms',
     );
+  });
+});
+
+describe('accessibility', () => {
+  it.each([
+    ['the privacy notice', '/privacy', 'Privacy notice'],
+    ['the terms of use', '/terms', 'Terms of use'],
+  ])('%s has no axe violations', async (_page, path, heading) => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderAt(path);
+
+    await screen.findByRole('heading', { name: heading, level: 1 });
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('the sign-in page, with the IdP and the dev login, has no axe violations', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () =>
+        Response.json({
+          providers: [
+            { id: 'oidc', label: 'Auth0' },
+            { id: 'dev', label: 'Dev login' },
+          ],
+        }),
+    });
+
+    renderAt('/login');
+
+    await screen.findByRole('link', { name: 'Sign in' });
+    await screen.findByRole('textbox', { name: 'Email' });
+    await expectNoAxeViolations(document.body);
   });
 });

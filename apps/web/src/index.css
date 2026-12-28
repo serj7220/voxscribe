@@ -25,6 +25,8 @@
   --vx-fg-subtle: oklch(55.4% 0.046 257.417); /* slate-500 */
   --vx-border: oklch(92.9% 0.013 255.508); /* slate-200 */
   --vx-border-strong: oklch(86.9% 0.022 252.894); /* slate-300 */
+  /* Fields and choice cards: their edge is what tells them apart, so 3:1 (WCAG 1.4.11). */
+  --vx-border-input: oklch(55.4% 0.046 257.417); /* slate-500 */
 
   --vx-accent: oklch(51.1% 0.262 276.966); /* indigo-600 */
   --vx-accent-hover: oklch(45.7% 0.24 277.023); /* indigo-700 */
@@ -61,6 +63,7 @@
   --vx-fg-subtle: oklch(70.4% 0.04 256.788); /* slate-400 */
   --vx-border: oklch(27.9% 0.041 260.031); /* slate-800 */
   --vx-border-strong: oklch(37.2% 0.044 257.287); /* slate-700 */
+  --vx-border-input: oklch(55.4% 0.046 257.417); /* slate-500 */
 
   --vx-accent: oklch(67.3% 0.182 276.935); /* indigo-400 */
   --vx-accent-hover: oklch(78.5% 0.115 274.713); /* indigo-300 */
@@ -99,6 +102,7 @@
   --color-fg-subtle: var(--vx-fg-subtle);
   --color-border: var(--vx-border);
   --color-border-strong: var(--vx-border-strong);
+  --color-border-input: var(--vx-border-input);
 
   --color-accent: var(--vx-accent);
   --color-accent-hover: var(--vx-accent-hover);

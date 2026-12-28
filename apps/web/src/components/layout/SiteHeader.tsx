@@ -45,12 +45,17 @@ export function SiteHeader() {
   return (
     <header className="border-b border-border bg-surface">
       <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-        <Link to="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        {/* Phones get rows — [logo … theme], [sections], [account] — through `order`; from `sm`
+            on it is one row: logo, sections, theme, account. */}
+        <Link
+          to="/"
+          className="order-1 flex items-center gap-2 text-lg font-semibold tracking-tight"
+        >
           <LogoMark className="size-7" />
           {t('app.name')}
         </Link>
 
-        <nav aria-label={t('nav.label')}>
+        <nav aria-label={t('nav.label')} className="order-3 w-full sm:order-2 sm:w-auto">
           <ul className="flex items-center gap-1">
             {user?.allowed && (
               <li>
@@ -79,20 +84,21 @@ export function SiteHeader() {
           </ul>
         </nav>
 
-        <div className="ml-auto flex flex-wrap items-center gap-3">
+        <div className="order-2 ml-auto flex items-center gap-3 sm:order-3">
           <ThemeToggle />
-          {user ? (
-            <UserMenu />
-          ) : (
-            // Only once we know nobody is signed in: no "Sign in" flashing for a signed-in user.
-            me.data &&
-            pathname !== '/login' && (
-              <Link to="/login" className={buttonClass({ variant: 'primary', size: 'sm' })}>
-                {t('nav.signIn')}
-              </Link>
-            )
+          {/* Only once we know nobody is signed in: no "Sign in" flashing for a signed-in user.
+              Short enough to stay in the first row on a phone. */}
+          {!user && me.data && pathname !== '/login' && (
+            <Link to="/login" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              {t('nav.signIn')}
+            </Link>
           )}
         </div>
+        {user && (
+          <div className="order-4 w-full border-t border-border pt-3 sm:w-auto sm:border-0 sm:pt-0">
+            <UserMenu />
+          </div>
+        )}
       </div>
     </header>
   );

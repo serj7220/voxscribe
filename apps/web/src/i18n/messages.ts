@@ -12,6 +12,7 @@ export const en = {
   'common.cancel': 'Cancel',
 
   'nav.label': 'Main',
+  'nav.skip': 'Skip to content',
   'nav.transcribe': 'Transcribe',
   'nav.demo': 'Demo',
   'nav.history': 'History',

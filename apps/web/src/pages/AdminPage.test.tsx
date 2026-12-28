@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '../app/query-client';
 import { routes } from '../app/router';
+import { expectNoAxeViolations } from '../test/axe';
 import { ada, admin, calledRoutes, type FakeRoutes, installFakeApi } from '../test/fake-api';
 
 const summary: AdminSummary = {
@@ -523,5 +524,28 @@ describe('pending access requests', () => {
 
     expect(await screen.findByText('No pending requests.')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Admin' })).toBeDefined();
+  });
+});
+
+describe('admin page — accessibility', () => {
+  it('has no axe violations with every section filled', async () => {
+    installAdminApi({
+      'GET /api/admin/access-requests': json({
+        requests: [
+          {
+            email: 'lin@example.com',
+            note: 'I teach French.',
+            requestedAt: '2026-11-30T08:00:00.000Z',
+          },
+        ],
+      }),
+    });
+    renderApp();
+
+    await adminHeading();
+    await screen.findByRole('table', { name: 'Recent jobs, newest first' });
+    await screen.findByRole('list', { name: 'Allowed emails' });
+    await screen.findByText('I teach French.');
+    await expectNoAxeViolations(document.body);
   });
 });
