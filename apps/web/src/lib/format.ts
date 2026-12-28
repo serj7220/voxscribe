@@ -1,3 +1,5 @@
+import { t } from '../i18n/t';
+
 const KB = 1024;
 const MB = 1024 * KB;
 
@@ -16,9 +18,9 @@ export function formatDuration(sec: number): string {
 export function formatFileSize(bytes: number): string {
   if (bytes >= MB) {
     const mb = bytes / MB;
-    return `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
+    return t('unit.megabytes', { value: mb >= 100 ? mb.toFixed(0) : mb.toFixed(1) });
   }
-  return `${String(Math.max(1, Math.round(bytes / KB)))} KB`;
+  return t('unit.kilobytes', { value: Math.max(1, Math.round(bytes / KB)) });
 }
 
 /** An ISO time in the viewer's own time zone, e.g. `30 Nov 2026, 10:15`. */

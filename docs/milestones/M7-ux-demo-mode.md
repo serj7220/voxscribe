@@ -311,6 +311,41 @@ name inside a prompt's "Target language" line); and the language-detection test 
   `429`, non-admin `403`, approve `204` → `/api/me` `allowed: true` without signing in again, `allow` audit
   record, `access.json` still `v: 1` with the entry, no note or email in the request log lines.
 
+## Agreed changes (2026-12-28, Phase 6)
+
+- **Contact:** `privacy@bytlab.org` — a forwarding alias on the project's domain (Cloudflare Email Routing,
+  set up by the developer before the deploy), so no personal inbox goes into the public repository.
+- **Audit retention from the server:** `GET /api/config` also reports `auditRetentionMonths`
+  (`AUDIT_RETENTION_MONTHS`), and `/privacy` states that value — no static text to drift from the env.
+- **Processors as in this spec** (OpenAI, Anthropic, Auth0 + Google, Resend, Cloudflare), each with a link to its
+  own privacy policy.
+- **"No hard-coded strings" check = ESLint**, not a test: `react/jsx-no-literals` (text in JSX, a short list of
+  allowed punctuation) plus a `no-restricted-syntax` selector for string literals in the props a user reads or
+  hears (`aria-label`, `placeholder`, `title`, `alt`, `label`, `description`). Errors, in CI with the rest of the
+  lint; tests are exempt.
+- **License:** AGPL-3.0-only — `LICENSE` (the official text from gnu.org), `"license"` in every `package.json`, a
+  License section in the README.
+
+## Phase 6 notes (as built)
+
+- **Pages:** `/privacy` and `/terms` (public, in the main bundle — short text) on a shared `LegalPage` frame with
+  the date of the last change (`features/legal/legal.ts` `LEGAL_UPDATED_AT`, bump it with the text). Linked from
+  the footer (already), the landing page and the sign-in page ("By signing in, you accept the Terms of use").
+- **Privacy facts** checked in the code: uploads deleted when the job ends; results in memory for `JOB_TTL_MS`
+  (30 min, stated as "about half an hour"); session cookie up to 7 days (`SESSION_TTL_HOURS` 168) plus the
+  short-lived sign-in cookie; server logs hold the client IP and the internal user id (pino-http `clientIp`) and
+  rotate by size (compose `max-size`); rate limits in memory; the theme in `localStorage`; history in IndexedDB.
+- **Catalogue:** every UI string is in `i18n/messages.ts` (one file, sections by page). `tRich()` (`i18n/rich.tsx`)
+  puts elements into a sentence (`{privacy}` → a link), so a translation can move the link. Tables of labels
+  (per mode, per step, per copy state) hold keys typed `PlainMessageKey` and are looked up at render. API error
+  messages are `apiError.<CODE>` entries read with a template key: a new code without a message still fails to
+  compile.
+- **What the rule doesn't see**, moved by hand: strings in ternaries and template literals inside JSX, default prop
+  values, and plain `.ts` modules (error messages, step labels, units, the quota line). Error messages of `Error`
+  subclasses and the `JOB_CANCELLED` snapshot text stay in code — developer-facing, never shown. Status and mode
+  values in the admin jobs table are data (like error codes), not translated.
+- `CopyButton` / `DownloadButtons` take the mode (`what: OutputMode`) instead of an English noun.
+
 ---
 
 ## Definition of Done
@@ -348,5 +383,11 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Paste a file into the drop zone (`react-dropzone` supports it while focus is inside) — works, not advertised;
   decide whether to mention it.
 - ~~Phase 5: the demo banner offers "Sign in" to a signed-in user without access~~ — done in Phase 5.
+- i18n: `describeDurationLimit` (shared, "60 minutes") and number/date formats (`en-GB`, `en-US`) are English-only
+  — a second locale needs them per language.
+- Privacy: the result lifetime ("about half an hour") is static text; report `JOB_TTL_MS` in `GET /api/config`
+  like the audit retention if it ever changes.
+- Before the deploy (developer): create the `privacy@bytlab.org` alias in Cloudflare Email Routing; set the
+  Privacy / Terms URLs in the Auth0 and Google OAuth branding if not done yet.
 - Access requests: no cap on how many requests are pending in total (one per email, 3 a day per account) — fine
   while sign-up needs a verified email; revisit if the list ever fills with spam.

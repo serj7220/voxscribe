@@ -4,6 +4,8 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { t } from '../i18n/t';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { PrivacyPage } from '../pages/PrivacyPage';
+import { TermsPage } from '../pages/TermsPage';
 import { TranscribePage } from '../pages/TranscribePage';
 import { HomeRoute } from './HomeRoute';
 import { RequireAdmin } from './RequireAdmin';
@@ -44,11 +46,14 @@ export const routes: RouteObject[] = [
   {
     Component: RootLayout,
     children: [
-      // Public: the landing page (signed-in users go on to the app), sign-in and the demo.
+      // Public: the landing page (signed-in users go on to the app), sign-in, the demo and the
+      // legal pages (the IdP's branding links to them).
       { index: true, Component: HomeRoute },
       { path: 'login', Component: LoginPage },
       { path: 'demo', Component: DemoListPage },
       { path: 'demo/:id', Component: DemoPage },
+      { path: 'privacy', Component: PrivacyPage },
+      { path: 'terms', Component: TermsPage },
       {
         // Everything inside needs a signed-in, allowed user.
         Component: RequireAuth,

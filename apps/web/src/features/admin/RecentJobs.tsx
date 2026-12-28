@@ -4,11 +4,25 @@ import { useId, useState } from 'react';
 import { type AdminJobsFilters, useAdminJobsQuery } from '../../api/admin';
 import { Button } from '../../components/ui/Button';
 import { fieldClass, labelClass } from '../../components/ui/field';
+import { t } from '../../i18n/t';
 import { formatDateTime, formatDuration } from '../../lib/format';
 import { formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 import { tdClass, thClass } from './table';
 
 const STATUSES = ['completed', 'failed', 'cancelled'] as const;
+
+const COLUMNS = [
+  'admin.jobs.col.time',
+  'admin.jobs.col.email',
+  'admin.jobs.col.mode',
+  'admin.jobs.col.languages',
+  'admin.jobs.col.duration',
+  'admin.jobs.col.billed',
+  'admin.jobs.col.models',
+  'admin.jobs.col.tokens',
+  'admin.jobs.col.cost',
+  'admin.jobs.col.status',
+] as const;
 
 function JobRow({ job }: { job: JobAuditRecord }) {
   return (
@@ -73,7 +87,7 @@ export function RecentJobs() {
     }
     const parsed = AccessEmailInputSchema.safeParse(emailText);
     if (!parsed.success) {
-      setEmailError('Enter a valid email address.');
+      setEmailError(t('admin.jobs.emailInvalid'));
       return;
     }
     setEmailError(undefined);
@@ -83,7 +97,7 @@ export function RecentJobs() {
   return (
     <section aria-labelledby="admin-jobs" className="flex flex-col gap-4">
       <h2 id="admin-jobs" className="text-xl font-semibold">
-        Recent jobs
+        {t('admin.jobs.title')}
       </h2>
 
       <form
@@ -96,7 +110,7 @@ export function RecentJobs() {
       >
         <div className="flex flex-col gap-1">
           <label htmlFor={statusId} className={labelClass}>
-            Status
+            {t('admin.jobs.status')}
           </label>
           <select
             id={statusId}
@@ -107,7 +121,7 @@ export function RecentJobs() {
               setFilters(({ status: _, ...rest }) => (status ? { ...rest, status } : rest));
             }}
           >
-            <option value="">All</option>
+            <option value="">{t('admin.jobs.allStatuses')}</option>
             {STATUSES.map((status) => (
               <option key={status} value={status}>
                 {status}
@@ -117,7 +131,7 @@ export function RecentJobs() {
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={emailId} className={labelClass}>
-            Email
+            {t('admin.jobs.email')}
           </label>
           <input
             id={emailId}
@@ -131,7 +145,7 @@ export function RecentJobs() {
             }}
           />
         </div>
-        <Button type="submit">Filter</Button>
+        <Button type="submit">{t('admin.jobs.filter')}</Button>
         {emailError && (
           <p id={`${emailId}-error`} className="w-full text-sm text-danger-fg">
             {emailError}
@@ -145,31 +159,20 @@ export function RecentJobs() {
         </p>
       ) : !jobs.data ? (
         <p role="status" className="text-fg-subtle">
-          Loading jobs…
+          {t('admin.jobs.loading')}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-fg-subtle">No jobs match.</p>
+        <p className="text-fg-subtle">{t('admin.jobs.empty')}</p>
       ) : (
         <>
           <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full text-sm">
-              <caption className="sr-only">Recent jobs, newest first</caption>
+              <caption className="sr-only">{t('admin.jobs.caption')}</caption>
               <thead className="border-b border-border bg-subtle">
                 <tr>
-                  {[
-                    'Time',
-                    'Email',
-                    'Mode',
-                    'Languages',
-                    'Duration',
-                    'Billed',
-                    'Models',
-                    'Tokens in / out',
-                    'Cost',
-                    'Status',
-                  ].map((name) => (
-                    <th key={name} scope="col" className={thClass}>
-                      {name}
+                  {COLUMNS.map((column) => (
+                    <th key={column} scope="col" className={thClass}>
+                      {t(column)}
                     </th>
                   ))}
                 </tr>
@@ -187,7 +190,7 @@ export function RecentJobs() {
               onClick={() => void jobs.fetchNextPage()}
               className="self-center"
             >
-              {jobs.isFetchingNextPage ? 'Loading…' : 'Load more'}
+              {jobs.isFetchingNextPage ? t('common.loading') : t('admin.jobs.loadMore')}
             </Button>
           )}
         </>

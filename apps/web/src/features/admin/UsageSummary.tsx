@@ -3,6 +3,7 @@ import type { AdminSummary } from '@voxscribe/shared';
 import { useAdminSummaryQuery } from '../../api/admin';
 import { Alert } from '../../components/ui/Alert';
 import { Card } from '../../components/ui/Card';
+import { t } from '../../i18n/t';
 import { formatMinutes, formatUsd, getAdminErrorMessage } from './format';
 
 /** The numbers of a period, without its day or month. */
@@ -10,9 +11,9 @@ type Totals = Omit<AdminSummary['today'], 'day'>;
 
 function TotalsCards({ totals }: { totals: Totals }) {
   const items = [
-    ['Jobs', totals.jobs.toLocaleString('en-US')],
-    ['Minutes', formatMinutes(totals.minutes)],
-    ['Estimated cost', formatUsd(totals.costUsd)],
+    [t('admin.usage.jobs'), totals.jobs.toLocaleString('en-US')],
+    [t('admin.usage.minutes'), formatMinutes(totals.minutes)],
+    [t('admin.usage.cost'), formatUsd(totals.costUsd)],
   ] as const;
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -32,10 +33,13 @@ function GlobalCap({ cap }: { cap: AdminSummary['globalCap'] }) {
     <div className="flex flex-col gap-2">
       <div className="flex justify-between text-sm">
         <span id="global-cap-label" className="font-medium text-fg-muted">
-          Daily cap for everyone
+          {t('admin.usage.globalCap')}
         </span>
         <span className="tabular-nums text-fg-muted">
-          {formatMinutes(cap.usedMin)} of {formatMinutes(cap.limitMin)}
+          {t('admin.usage.usedOf', {
+            used: formatMinutes(cap.usedMin),
+            limit: formatMinutes(cap.limitMin),
+          })}
         </span>
       </div>
       <div
@@ -51,10 +55,7 @@ function GlobalCap({ cap }: { cap: AdminSummary['globalCap'] }) {
           style={{ width: `${String(percent)}%` }}
         />
       </div>
-      <p className="text-xs text-fg-subtle">
-        Live, running jobs included, and a job counts for the day it started — so it can differ a
-        little from today&apos;s minutes above.
-      </p>
+      <p className="text-xs text-fg-subtle">{t('admin.usage.globalCapNote')}</p>
     </div>
   );
 }
@@ -73,7 +74,7 @@ export function UsageSummary() {
   if (!summary.data) {
     return (
       <p role="status" className="text-fg-subtle">
-        Loading usage…
+        {t('admin.usage.loading')}
       </p>
     );
   }
@@ -84,7 +85,10 @@ export function UsageSummary() {
     <>
       <section aria-labelledby="admin-today" className="flex flex-col gap-4">
         <h2 id="admin-today" className="text-xl font-semibold">
-          Today <span className="text-base font-normal text-fg-subtle">({today.day}, UTC)</span>
+          {t('admin.usage.today')}{' '}
+          <span className="text-base font-normal text-fg-subtle">
+            {t('admin.usage.todayDay', { day: today.day })}
+          </span>
         </h2>
         <TotalsCards totals={today} />
         <GlobalCap cap={globalCap} />
@@ -92,22 +96,24 @@ export function UsageSummary() {
 
       <section aria-labelledby="admin-month" className="flex flex-col gap-4">
         <h2 id="admin-month" className="text-xl font-semibold">
-          This month <span className="text-base font-normal text-fg-subtle">({month.month})</span>
+          {t('admin.usage.month')}{' '}
+          <span className="text-base font-normal text-fg-subtle">
+            {t('admin.usage.monthKey', { month: month.month })}
+          </span>
         </h2>
         <TotalsCards totals={month} />
         <p className="text-xs text-fg-subtle">
-          Costs are estimates with prices as of {pricesAsOf} — check the providers&apos; Usage pages
-          for the real bill.
-          {unpriced &&
-            ` ${String(month.unpricedRecords)} record(s) this month use a model without a price and are left out.`}
+          {t('admin.usage.pricesNote', { date: pricesAsOf })}
+          {unpriced && ` ${t('admin.usage.unpriced', { count: month.unpricedRecords })}`}
         </p>
       </section>
 
       {(audit.writeFailures > 0 || audit.malformedLines > 0) && (
         <Alert tone="warning">
-          Audit log problems: {audit.writeFailures} record(s) could not be written since the server
-          started, {audit.malformedLines} unreadable line(s) in this month&apos;s file. See the API
-          log.
+          {t('admin.usage.auditProblems', {
+            writeFailures: audit.writeFailures,
+            malformedLines: audit.malformedLines,
+          })}
         </Alert>
       )}
     </>

@@ -1,9 +1,17 @@
 import { en, type MessageKey, type Messages } from './messages';
 
 /** `'Hi {name}, {count} new'` → `'name' | 'count'`. */
-type ParamNames<Text extends string> = Text extends `${string}{${infer Name}}${infer Rest}`
+export type ParamNames<Text extends string> = Text extends `${string}{${infer Name}}${infer Rest}`
   ? Name | ParamNames<Rest>
   : never;
+
+/**
+ * A key whose message takes no parameters — the type for keys kept in tables (labels per mode,
+ * per step), which `t()` then looks up without arguments.
+ */
+export type PlainMessageKey = {
+  [Key in MessageKey]: ParamNames<Messages[Key]> extends never ? Key : never;
+}[MessageKey];
 
 type ParamsOf<Key extends MessageKey> = Record<ParamNames<Messages[Key]>, string | number>;
 

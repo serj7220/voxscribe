@@ -2,6 +2,7 @@
   "name": "@voxscribe/api",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "VoxScribe BFF: health, jobs, auth and AI providers.",
   "type": "module",
   "scripts": {

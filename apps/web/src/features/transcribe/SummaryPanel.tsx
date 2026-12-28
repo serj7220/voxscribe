@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { useSummaryMutation } from '../../api/jobs';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { t } from '../../i18n/t';
 import { CopyButton } from './CopyButton';
 import { getSummaryErrorMessage } from './errorMessages';
 import { TextBlock } from './TextBlock';
@@ -19,7 +20,9 @@ export function SummaryView({ summary: { lang, summary }, headingRef }: SummaryV
     <section className="flex flex-col gap-3 rounded-control border border-border bg-subtle p-4">
       <div className="flex items-center justify-between gap-4">
         <h3 ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
-          {lang === 'auto' ? 'Summary' : `Summary · ${getLanguage(lang).name}`}
+          {lang === 'auto'
+            ? t('summary.title')
+            : t('summary.titleIn', { language: getLanguage(lang).name })}
         </h3>
         <CopyButton text={summary} what="summary" />
       </div>
@@ -67,11 +70,11 @@ export function SummaryPanel({ jobId, onSummary }: SummaryPanelProps) {
         disabled={summary.isPending}
         className="self-start disabled:cursor-wait"
       >
-        {summary.isPending ? 'Summarizing…' : 'Summarize'}
+        {summary.isPending ? t('summary.pending') : t('summary.action')}
       </Button>
       {/* Always rendered: a live region announces changes only if it exists before they happen. */}
       <div aria-live="polite" className="sr-only">
-        {summary.isPending ? 'Summarizing…' : ''}
+        {summary.isPending ? t('summary.pending') : ''}
       </div>
       {summary.isError && (
         <Alert tone="error" role="alert">

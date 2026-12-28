@@ -1,4 +1,4 @@
-import type { TranscribeResponse } from '@voxscribe/shared';
+import type { OutputMode, TranscribeResponse } from '@voxscribe/shared';
 
 import { Button } from '../../components/ui/Button';
 import { t } from '../../i18n/t';
@@ -9,8 +9,8 @@ export interface DownloadButtonsProps {
   part: DownloadPart;
   /** When the result was made (ISO) — part of the file name; now if unknown (the demo). */
   finishedAt?: string | undefined;
-  /** What is downloaded, e.g. `translation` — screen readers hear "Download the translation as …". */
-  what: string;
+  /** Which text is downloaded — screen readers hear "Download the translation as …". */
+  what: OutputMode;
 }
 
 const formats: { format: DownloadFormat; label: string; key: 'download.txt' | 'download.md' }[] = [
@@ -27,7 +27,7 @@ export function DownloadButtons({ result, part, finishedAt, what }: DownloadButt
           key={format}
           size="sm"
           variant="ghost"
-          aria-label={t(key, { what })}
+          aria-label={t(key, { what: t(`result.noun.${what}`) })}
           onClick={() => {
             saveFile(
               buildDownload(

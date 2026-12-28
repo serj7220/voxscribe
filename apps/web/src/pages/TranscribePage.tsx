@@ -64,11 +64,8 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
   return (
     <section className="mx-auto flex max-w-2xl flex-col gap-8">
       <header className="flex flex-col gap-3 text-center">
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">VoxScribe</h1>
-        <p className="text-lg text-fg-muted">
-          Upload a video or audio file — get a transcript, a translation or a summary in any
-          language.
-        </p>
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{t('app.name')}</h1>
+        <p className="text-lg text-fg-muted">{t('transcribe.lead')}</p>
       </header>
 
       <div className="flex flex-col gap-4">
@@ -93,7 +90,7 @@ export function TranscribePage({ canExtractInBrowser }: TranscribePageProps = {}
         {/* Always rendered: a live region announces changes only if it exists before they happen. */}
         <div aria-live="polite" className="text-sm">
           {steps && <span className="sr-only">{describeActiveStep(steps)}</span>}
-          {cancelled && <p className="text-fg-muted">Cancelled. Nothing was kept.</p>}
+          {cancelled && <p className="text-fg-muted">{t('progress.cancelled')}</p>}
           {error !== undefined && (
             <Alert tone={error.tone} title={error.title} className="flex flex-col gap-1">
               <p>{error.message}</p>

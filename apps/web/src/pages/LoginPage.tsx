@@ -1,6 +1,6 @@
 import { ApiErrorCodeSchema } from '@voxscribe/shared';
 import { useEffect, useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 
 import { getLoginUrl, useMeQuery, useProvidersQuery } from '../api/auth';
 import { ApiRequestError } from '../api/client';
@@ -9,6 +9,8 @@ import { buttonClass } from '../components/ui/Button';
 import { DevLoginForm } from '../features/auth/DevLoginForm';
 import { safeReturnTo } from '../features/auth/return-to';
 import { getMessageForCode } from '../features/transcribe/errorMessages';
+import { tRich } from '../i18n/rich';
+import { t } from '../i18n/t';
 
 /** `?error=` comes from the server's callback redirect; anything unknown reads as a failed sign-in. */
 function describeLoginError(value: string | null): string | undefined {
@@ -23,7 +25,7 @@ function describeLoginError(value: string | null): string | undefined {
 function describeProvidersError(error: Error): string {
   return error instanceof ApiRequestError && error.code === 'RATE_LIMITED'
     ? getMessageForCode('RATE_LIMITED')
-    : 'Could not load the sign-in options. Please reload the page.';
+    : t('login.providersFailed');
 }
 
 export function LoginPage() {
@@ -61,11 +63,8 @@ export function LoginPage() {
   return (
     <section className="mx-auto flex max-w-sm flex-col gap-6 text-center">
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Sign in to VoxScribe</h1>
-        <p className="text-fg-muted">
-          Transcripts, translations and summaries of your audio and video. Access is by invitation:
-          use an account the owner of this VoxScribe has let in.
-        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">{t('login.title')}</h1>
+        <p className="text-fg-muted">{t('login.lead')}</p>
       </header>
 
       {errorMessage !== undefined && (
@@ -76,7 +75,7 @@ export function LoginPage() {
 
       {providers.isPending && (
         <p role="status" className="text-fg-subtle">
-          Loading sign-in options…
+          {t('login.loading')}
         </p>
       )}
       {providers.isError && (
@@ -85,7 +84,7 @@ export function LoginPage() {
         </p>
       )}
       {providers.isSuccess && options.length === 0 && (
-        <p className="text-fg-muted">No sign-in method is configured on this server.</p>
+        <p className="text-fg-muted">{t('login.noMethod')}</p>
       )}
 
       {idp && (
@@ -96,21 +95,34 @@ export function LoginPage() {
             href={getLoginUrl(idp.id, returnTo)}
             className={buttonClass({ variant: 'primary', className: 'w-full py-2.5' })}
           >
-            Sign in
+            {t('login.signIn')}
           </a>
           <a
             href={getLoginUrl(idp.id, returnTo, 'signup')}
             className={buttonClass({ className: 'w-full py-2.5' })}
           >
-            Create account
+            {t('login.signUp')}
           </a>
-          <p className="text-xs text-fg-subtle">
-            You sign in on the secure page of {idp.label} and come back here.
-          </p>
+          <p className="text-xs text-fg-subtle">{t('login.idpNote', { provider: idp.label })}</p>
         </div>
       )}
 
       {hasDevLogin && <DevLoginForm />}
+
+      <p className="text-xs text-fg-subtle">
+        {tRich('login.legal', {
+          terms: (
+            <Link to="/terms" className="underline underline-offset-4 hover:text-fg">
+              {t('legal.terms.title')}
+            </Link>
+          ),
+          privacy: (
+            <Link to="/privacy" className="underline underline-offset-4 hover:text-fg">
+              {t('legal.privacy.title')}
+            </Link>
+          ),
+        })}
+      </p>
     </section>
   );
 }

@@ -227,7 +227,7 @@ keeps today's minutes.
 | Method & path                      | Does                                                                                | Success               |
 | ---------------------------------- | ----------------------------------------------------------------------------------- | --------------------- |
 | `GET /api/health`                  | Liveness and version                                                                | `200`                 |
-| `GET /api/config`                  | The server's limits (`maxMediaDurationSec`)                                         | `200 ConfigResponse`  |
+| `GET /api/config`                  | Limits and audit retention (`maxMediaDurationSec`, `auditRetentionMonths`)          | `200 ConfigResponse`  |
 | `GET /api/me`                      | Who is signed in (`user: null` if nobody) and today's quota                         | `200 MeResponse`      |
 | `GET /api/auth/providers`          | The sign-in options this server has                                                 | `200`                 |
 | `GET /api/auth/login/:provider`    | Start a sign-in (`?returnTo=/path`, `?intent=signup`) — a browser navigation        | `302` to the provider |
@@ -414,3 +414,8 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [ ] **M7** UX & demo mode
 - [ ] **M8** Quality hardening
 - [ ] **M9** Interview showcase
+
+## License
+
+Copyright (C) 2026 Serhii Halkin. Licensed under the GNU Affero General Public License v3.0 only
+(AGPL-3.0-only). See [LICENSE](LICENSE).

@@ -7,13 +7,14 @@ import {
 import { useEffect, useRef } from 'react';
 
 import { Card } from '../../components/ui/Card';
+import { t } from '../../i18n/t';
 import { formatDuration } from '../../lib/format';
 import { CopyButton } from './CopyButton';
 import { DownloadButtons } from './DownloadButtons';
 import { SummaryPanel, SummaryView } from './SummaryPanel';
 import { TextBlock } from './TextBlock';
 
-const outputTitle = { translation: 'Translation', summary: 'Summary' } as const;
+const outputTitle = { translation: 'mode.translation', summary: 'mode.summary' } as const;
 
 /** "2:05 · gpt-4o-transcribe · claude-sonnet-5 · 3.2 s · 1200 → 340 tokens" */
 function metaLine(result: TranscribeResponse): string {
@@ -25,9 +26,11 @@ function metaLine(result: TranscribeResponse): string {
   if (result.mode !== 'transcript') {
     parts.push(result.models.llm);
   }
-  parts.push(`${(result.processingMs / 1000).toFixed(1)} s`);
+  parts.push(t('result.seconds', { seconds: (result.processingMs / 1000).toFixed(1) }));
   if (result.mode !== 'transcript') {
-    parts.push(`${result.usage.llmInputTokens} → ${result.usage.llmOutputTokens} tokens`);
+    parts.push(
+      t('result.tokens', { in: result.usage.llmInputTokens, out: result.usage.llmOutputTokens }),
+    );
   }
   return parts.join(' · ');
 }
@@ -77,8 +80,11 @@ export function ResultView({
 
   const heading =
     result.mode === 'transcript'
-      ? 'Transcript'
-      : `${outputTitle[result.mode]} · ${getLanguage(result.targetLang).name}`;
+      ? t('mode.transcript')
+      : t('result.heading', {
+          mode: t(outputTitle[result.mode]),
+          language: getLanguage(result.targetLang).name,
+        });
   const mainText = result.mode === 'transcript' ? result.transcript : result.output;
   const canSummarize = getSummarySource(result) !== undefined && result.transcript.trim() !== '';
 
@@ -109,7 +115,7 @@ export function ResultView({
       {result.mode !== 'transcript' && (
         <details className="rounded-control border border-border px-4 py-2">
           <summary className="cursor-pointer text-sm font-medium text-fg-muted hover:text-fg">
-            Original transcript
+            {t('result.originalTranscript')}
           </summary>
           <div className="mt-3 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-1 self-end">

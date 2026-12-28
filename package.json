@@ -2,6 +2,7 @@
   "name": "voxscribe",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Upload a video or audio file — get a transcript, a translation or a summary in any language.",
   "type": "module",
   "packageManager": "pnpm@12.9.1",

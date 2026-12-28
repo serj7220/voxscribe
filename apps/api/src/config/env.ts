@@ -1,6 +1,10 @@
 import path from 'node:path';
 
-import { MAX_MEDIA_DURATION_SEC } from '@voxscribe/shared';
+import {
+  DEFAULT_AUDIT_RETENTION_MONTHS,
+  MAX_AUDIT_RETENTION_MONTHS,
+  MAX_MEDIA_DURATION_SEC,
+} from '@voxscribe/shared';
 import { z } from 'zod';
 
 const positiveInt = z.coerce.number().int().positive();
@@ -117,7 +121,9 @@ export const EnvSchema = z
     // The audit log's monthly files; `${DATA_DIR}/audit` when unset (or empty).
     AUDIT_DIR: optionalString,
     // Audit files of months that ended longer ago than this are deleted (they hold emails).
-    AUDIT_RETENTION_MONTHS: positiveInt.max(120).default(12),
+    AUDIT_RETENTION_MONTHS: positiveInt
+      .max(MAX_AUDIT_RETENTION_MONTHS)
+      .default(DEFAULT_AUDIT_RETENTION_MONTHS),
     // Simulated latency of every fake provider call, so job stages are visible in a local run.
     FAKE_DELAY_MS: z.coerce.number().int().nonnegative().default(0),
     MAX_CONCURRENT_JOBS: positiveInt.default(2),

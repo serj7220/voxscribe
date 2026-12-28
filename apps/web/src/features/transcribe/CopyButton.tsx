@@ -1,13 +1,15 @@
+import type { OutputMode } from '@voxscribe/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
+import { type PlainMessageKey, t } from '../../i18n/t';
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
-const stateLabel: Record<CopyState, string> = {
-  idle: 'Copy',
-  copied: 'Copied',
-  failed: 'Copy failed',
+const stateLabel: Record<CopyState, PlainMessageKey> = {
+  idle: 'copy.idle',
+  copied: 'copy.copied',
+  failed: 'copy.failed',
 };
 
 /** How long "Copied" / "Copy failed" stays before the button reads "Copy" again. */
@@ -21,8 +23,8 @@ interface Feedback {
 
 export interface CopyButtonProps {
   text: string;
-  /** What is copied, e.g. `transcript` — screen readers hear "Copy transcript". */
-  what: string;
+  /** Which text is copied — screen readers hear "Copy transcript", "Copy summary". */
+  what: OutputMode;
 }
 
 export function CopyButton({ text, what }: CopyButtonProps) {
@@ -66,10 +68,10 @@ export function CopyButton({ text, what }: CopyButtonProps) {
       disabled={text === ''}
       // Two copy buttons can be on screen: the label tells them apart for screen readers and
       // starts with the visible text, so voice control ("click Copy") still works.
-      aria-label={`${stateLabel[state]} ${what}`}
+      aria-label={t('copy.label', { action: t(stateLabel[state]), what: t(`result.noun.${what}`) })}
       className="shrink-0"
     >
-      {stateLabel[state]}
+      {t(stateLabel[state])}
     </Button>
   );
 }
