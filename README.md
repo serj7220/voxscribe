@@ -4,16 +4,23 @@
 
 Upload a video or audio file — get a transcript, a translation or a summary in any language.
 
-**Live:** [voxscribe.bytlab.org](https://voxscribe.bytlab.org) (sign-in required; access by invitation).
+**Live:** [voxscribe.bytlab.org](https://voxscribe.bytlab.org) — the [demo](https://voxscribe.bytlab.org/demo)
+needs no account; processing your own files is by invitation.
 
 > **Status: 🚧 work in progress.** Audio and video up to 60 minutes work end to end, as background
 > jobs with live progress, behind sign-in (one central identity provider) with daily quotas, a usage
-> audit log with an admin page, and every merge to `main` deploys itself — see the [roadmap](#roadmap).
+> audit log with an admin page, a public demo and a local history, and every merge to `main` deploys
+> itself — see the [roadmap](#roadmap).
+
+![A recording translated into Spanish: choose the file and the mode, follow the stages, read the result](docs/images/flow.gif)
 
 ## Features
 
+- **A landing page and a public demo** (`/demo`): real results of the real pipeline on public-domain
+  recordings, shown without signing in and without any API call
 - Upload an audio file (mp3, wav, m4a, webm, ogg, flac) or a video (mp4, mov, webm, mkv) — up to
-  500 MB and 60 minutes — and choose what you need:
+  500 MB and 60 minutes, by drag and drop or the file button, with a preview of its name, size and
+  length before anything is sent — and choose what you need:
 
   | Mode            | Result                                                        | AI calls                     |
   | --------------- | ------------------------------------------------------------- | ---------------------------- |
@@ -56,8 +63,16 @@ Upload a video or audio file — get a transcript, a translation or a summary in
 - **Admin page** (`/admin`, admins only, loaded on demand): today's and this month's jobs, minutes
   and estimated cost, the global cap, usage per user, recent jobs with filters, and the allowlist —
   emails added or removed there apply on the user's next request, without a restart
-
-  <!-- TODO(M6): screenshot of the admin page (docs/images/admin.png) -->
+- **Request access**: a signed-in user without access can ask for it with a short note; admins approve
+  or dismiss it on the admin page, and the user is let in on the next request
+- **Local history and downloads**: the last 20 results stay in this browser only (IndexedDB), never
+  on the server and without file names; every text downloads as `.txt` or `.md`
+  ([ADR-0012](docs/adr/0012-local-history-indexeddb.md))
+- **Accessible and responsive**: light and dark theme (follows the system, no flash on load),
+  axe-checked pages, a keyboard-only flow with a skip link, WCAG AA contrast checked in tests, and a
+  layout that works at 360 px
+- **Privacy notice and terms** (`/privacy`, `/terms`) in plain words, and every UI string in one
+  typed message catalogue, ready for a second language
 
 - One zod schema from `@voxscribe/shared` validates the options in the browser form and in the API;
   every job event is validated with the shared schema on both sides
@@ -65,25 +80,33 @@ Upload a video or audio file — get a transcript, a translation or a summary in
   and timeouts
 - Fake providers: the app runs locally without API keys and without network
 
+## Screenshots
+
+| Landing page                                      | A job in progress                                      |
+| ------------------------------------------------- | ------------------------------------------------------ |
+| ![Landing page](docs/images/landing.png)          | ![A translation in progress](docs/images/progress.png) |
+| **The result**                                    | **Admin page** (sample data)                           |
+| ![A finished translation](docs/images/result.png) | ![The admin page](docs/images/admin.png)               |
+
+How they were made: [`docs/images/README.md`](docs/images/README.md).
+
 ## Tech stack
 
-| Area      | Choice                                                                                  |
-| --------- | --------------------------------------------------------------------------------------- |
-| Monorepo  | pnpm workspaces, Nx (task runner and cache)                                             |
-| Language  | TypeScript (strict) everywhere, ESM                                                     |
-| Web       | React 19, Vite, React Router, TanStack Query, react-hook-form, Tailwind CSS v4          |
-| API       | Node.js 24, Express 5, pino, tsdown                                                     |
-| Contract  | zod schemas in `@voxscribe/shared`, validated on both sides of every call               |
-| Testing   | Vitest, React Testing Library, supertest                                                |
-| Quality   | ESLint (typescript-eslint, type-aware), Prettier, husky + lint-staged, commitlint       |
-| CI        | GitHub Actions                                                                          |
-| Hosting\* | Docker on a Hetzner server behind Caddy, DNS via Cloudflare                             |
-| Media     | ffmpeg.wasm (single-threaded core) in the browser, ffmpeg on the server                 |
-| Progress  | Server-Sent Events, in-memory job queue                                                 |
-| AI        | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API for translation and summaries |
-| Auth      | `openid-client` (OIDC / OAuth 2.0), `iron-session` cookies, `express-rate-limit`        |
-
-\* Planned, not implemented yet.
+| Area     | Choice                                                                                  |
+| -------- | --------------------------------------------------------------------------------------- |
+| Monorepo | pnpm workspaces, Nx (task runner and cache)                                             |
+| Language | TypeScript (strict) everywhere, ESM                                                     |
+| Web      | React 19, Vite, React Router, TanStack Query, react-hook-form, Tailwind CSS v4          |
+| API      | Node.js 24, Express 5, pino, tsdown                                                     |
+| Contract | zod schemas in `@voxscribe/shared`, validated on both sides of every call               |
+| Testing  | Vitest, React Testing Library, user-event, axe-core, supertest                          |
+| Quality  | ESLint (typescript-eslint, type-aware), Prettier, husky + lint-staged, commitlint       |
+| CI       | GitHub Actions                                                                          |
+| Hosting  | Docker Compose on a Hetzner server, Caddy, a Cloudflare Tunnel, deploy on merge         |
+| Media    | ffmpeg.wasm (single-threaded core) in the browser, ffmpeg on the server                 |
+| Progress | Server-Sent Events, in-memory job queue                                                 |
+| AI       | OpenAI `gpt-4o-transcribe` for speech-to-text, Claude API for translation and summaries |
+| Auth     | `openid-client` (OIDC / OAuth 2.0), `iron-session` cookies, `express-rate-limit`        |
 
 Prompts for translation and summaries are versioned TypeScript modules in
 [`apps/api/src/prompts`](apps/api/src/prompts); the transcript is always wrapped in tags and treated
@@ -101,6 +124,7 @@ docs/
   adr/        Architecture Decision Records
   milestones/ Milestone specs
   deploy/     Server setup and the production runbook
+  images/     README screenshots and how they were made
   auth0-setup.md  Setting up the Auth0 tenant and application for sign-in
 deploy/       Production compose stack, env template, deploy script
 ```
@@ -411,7 +435,7 @@ Run a task for a single project: `pnpm nx run api:test` (projects: `web`, `api`,
 - [x] **M4b** One identity provider (Auth0) instead of direct Google / GitHub / Microsoft sign-in
 - [x] **M5** First deploy + CD — Docker Compose behind a Cloudflare Tunnel, deploy on merge
 - [x] **M6** Audit log & admin — usage audit log, quota kept across deploys, admin page
-- [ ] **M7** UX & demo mode
+- [x] **M7** UX & demo mode — landing, public demo, local history, request access, a11y, dark mode
 - [ ] **M8** Quality hardening
 - [ ] **M9** Interview showcase
 

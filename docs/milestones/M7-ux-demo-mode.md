@@ -378,17 +378,50 @@ name inside a prompt's "Target language" line); and the language-detection test 
   Reduced motion was already covered (`motion-reduce:` on every animation and transition).
 - `Alert` takes `ComponentProps<'div'>` (so a `ref`).
 
+## Agreed changes (2026-12-28, Phase 8)
+
+- **Screenshots locally with sample data**, not from production: an isolated API (:3100, fake providers, dev login,
+  temporary `DATA_DIR`, `admin@example.com`) and Vite on :5174 — no real emails, no AI cost. The admin page shows a
+  sample audit log (example.com users, real model names and prices, every line checked with `AuditRecordSchema`).
+- **GIF and progress/result shots by a script**: `playwright-core` with the installed Chrome (no browser download,
+  not a repo dependency), the job replayed in the browser from the Gettysburg demo fixture (the fake providers'
+  text isn't fit to show), frames to GIF with ffmpeg. How: `docs/images/README.md`.
+- **PR flow as in M6:** one M7 PR → CI → rebase merge on the developer's word (= deploy) → production check →
+  a small PR with the last DoD ticks → tag `m7-ux-demo-mode`.
+
+## Phase 8 notes (as built)
+
+- **Deploy:** `deploy/compose.yml`, `deploy/deploy.sh`, both Dockerfiles and the workflows are unchanged since M6 —
+  nothing to copy to the server. The new `access-requests.json` appears in the existing `voxscribe_data` volume
+  on the first request.
+- **Images** in `docs/images/` (~575 kB together): `landing.png`, `progress.png`, `result.png`, `admin.png`,
+  `flow.gif` (18.5 s, 752 px wide, 226 kB).
+- **ADR-0012** (local history in IndexedDB). **README:** live line (the demo needs no account), the GIF, new
+  feature bullets, a Screenshots section, Testing row, Hosting row (no longer "planned"), `docs/images` in the
+  layout, roadmap M7 `[x]`.
+
+### Production check (developer, after the merge)
+
+1. Private window: the landing page and all three demos, without signing in.
+2. Dark mode: the toggle, and a reload without a flash.
+3. A real phone: the header rows, upload → progress → result, no sideways scroll.
+4. History: a real job lands there; open it, download `.txt`, delete it.
+5. Request access: a second account without access asks → the admin approves → that account can process.
+6. `/privacy` and `/terms` open in a private window; the retention says 12 months; the privacy mail alias works.
+7. The Privacy / Terms links in the Auth0 and Google branding resolve.
+8. The OG preview of `https://voxscribe.bytlab.org` in LinkedIn's post editor (don't publish).
+
 ---
 
 ## Definition of Done
 
-- [ ] Anonymous visitors see a landing page and 3–4 working demos without signing in or any API cost
-- [ ] Drag-and-drop upload with preview (incl. duration), designed error/empty states, mobile-friendly progress
-- [ ] Downloads and local history (browser only, no file names, clearable)
-- [ ] Request-access flow with approval on the admin page
+- [x] Anonymous visitors see a landing page and 3–4 working demos without signing in or any API cost
+- [x] Drag-and-drop upload with preview (incl. duration), designed error/empty states, mobile-friendly progress
+- [x] Downloads and local history (browser only, no file names, clearable)
+- [x] Request-access flow with approval on the admin page
 - [ ] `/privacy` and `/terms` published and linked; Google OAuth links resolve
-- [ ] Dark mode, axe-clean pages, keyboard-only flow, 360 px layout
-- [ ] No Cyrillic in the repository except the exceptions in "Rules"; UI strings in one catalogue
+- [x] Dark mode, axe-clean pages, keyboard-only flow, 360 px layout
+- [x] No Cyrillic in the repository except the exceptions in "Rules"; UI strings in one catalogue
 - [ ] Screenshots and GIF in the README; CI green; production check done
 
 ## Out of scope for M7
