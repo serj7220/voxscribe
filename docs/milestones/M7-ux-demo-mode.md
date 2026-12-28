@@ -330,7 +330,7 @@ name inside a prompt's "Target language" line); and the language-detection test 
 
 - **Pages:** `/privacy` and `/terms` (public, in the main bundle — short text) on a shared `LegalPage` frame with
   the date of the last change (`features/legal/legal.ts` `LEGAL_UPDATED_AT`, bump it with the text). Linked from
-  the footer (already), the landing page and the sign-in page ("By signing in, you accept the Terms of use").
+  the footer (already), the landing page and the sign-in page (changed in Phase 8, see there).
 - **Privacy facts** checked in the code: uploads deleted when the job ends; results in memory for `JOB_TTL_MS`
   (30 min, stated as "about half an hour"); session cookie up to 7 days (`SESSION_TTL_HOURS` 168) plus the
   short-lived sign-in cookie; server logs hold the client IP and the internal user id (pino-http `clientIp`) and
@@ -400,6 +400,12 @@ name inside a prompt's "Target language" line); and the language-detection test 
   feature bullets, a Screenshots section, Testing row, Hosting row (no longer "planned"), `docs/images` in the
   layout, roadmap M7 `[x]`.
 
+- **Pre-merge items (developer, 2026-12-28):** `privacy@bytlab.org` forwards via Cloudflare Email Routing; the
+  Google branding has the Privacy and Terms URLs; the Auth0 support email is `privacy@bytlab.org`. Auth0's New
+  Universal Login has no field for Privacy / Terms links (only Page Templates with a custom domain), so VoxScribe's
+  sign-in page says it instead: "By signing in you agree to the Terms and Privacy Policy" under the sign-in
+  buttons (only when an IdP is configured), linking `/terms` and `/privacy`.
+
 ### Production check (developer, after the merge)
 
 1. Private window: the landing page and all three demos, without signing in.
@@ -408,7 +414,8 @@ name inside a prompt's "Target language" line); and the language-detection test 
 4. History: a real job lands there; open it, download `.txt`, delete it.
 5. Request access: a second account without access asks → the admin approves → that account can process.
 6. `/privacy` and `/terms` open in a private window; the retention says 12 months; the privacy mail alias works.
-7. The Privacy / Terms links in the Auth0 and Google branding resolve.
+7. The Privacy / Terms links in the Google branding resolve; the sign-in page shows the agreement line under the
+   button.
 8. The OG preview of `https://voxscribe.bytlab.org` in LinkedIn's post editor (don't publish).
 
 ---

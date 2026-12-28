@@ -96,24 +96,42 @@ describe('terms of use', () => {
 });
 
 describe('links to the legal pages', () => {
-  it.each([
-    ['the landing page', '/', 'Transcripts, translations and summaries of any recording'],
-    ['the sign-in page', '/login', 'Sign in to VoxScribe'],
-  ])('are on %s', async (_page, path, heading) => {
-    installFakeApi({
-      'GET /api/me': anonymous,
-      'GET /api/auth/providers': () => Response.json({ providers: [] }),
+  it('are on the landing page', async () => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderAt('/');
+
+    await screen.findByRole('heading', {
+      name: 'Transcripts, translations and summaries of any recording',
+      level: 1,
     });
-
-    renderAt(path);
-
-    expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeDefined();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'Privacy notice' }).getAttribute('href')).toBe(
       '/privacy',
     );
     expect(within(main).getByRole('link', { name: 'Terms of use' }).getAttribute('href')).toBe(
       '/terms',
+    );
+  });
+
+  // The IdP's own page can't link them (Auth0's New Universal Login has no field for it).
+  it('are under the sign-in button, as what signing in agrees to', async () => {
+    installFakeApi({
+      'GET /api/me': anonymous,
+      'GET /api/auth/providers': () =>
+        Response.json({ providers: [{ id: 'oidc', label: 'Auth0' }] }),
+    });
+
+    renderAt('/login');
+
+    await screen.findByRole('link', { name: 'Sign in' });
+    expect(screen.getByText(/^By signing in you agree to the/).textContent).toBe(
+      'By signing in you agree to the Terms and Privacy Policy.',
+    );
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
+    expect(within(main).getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe(
+      '/privacy',
     );
   });
 });
