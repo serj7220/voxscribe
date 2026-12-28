@@ -8,6 +8,7 @@ import { Alert } from '../components/ui/Alert';
 import { buttonClass } from '../components/ui/Button';
 import { DevLoginForm } from '../features/auth/DevLoginForm';
 import { safeReturnTo } from '../features/auth/return-to';
+import { legalLinkClass } from '../features/legal/legal';
 import { getMessageForCode } from '../features/transcribe/errorMessages';
 import { tRich } from '../i18n/rich';
 import { t } from '../i18n/t';
@@ -103,26 +104,26 @@ export function LoginPage() {
           >
             {t('login.signUp')}
           </a>
+          {/* Here, not on the IdP's page: Auth0's New Universal Login has no field for these links. */}
+          <p className="text-sm text-fg-muted">
+            {tRich('login.legal', {
+              terms: (
+                <Link to="/terms" className={legalLinkClass}>
+                  {t('login.legal.terms')}
+                </Link>
+              ),
+              privacy: (
+                <Link to="/privacy" className={legalLinkClass}>
+                  {t('login.legal.privacy')}
+                </Link>
+              ),
+            })}
+          </p>
           <p className="text-xs text-fg-subtle">{t('login.idpNote', { provider: idp.label })}</p>
         </div>
       )}
 
       {hasDevLogin && <DevLoginForm />}
-
-      <p className="text-xs text-fg-subtle">
-        {tRich('login.legal', {
-          terms: (
-            <Link to="/terms" className="underline underline-offset-4 hover:text-fg">
-              {t('legal.terms.title')}
-            </Link>
-          ),
-          privacy: (
-            <Link to="/privacy" className="underline underline-offset-4 hover:text-fg">
-              {t('legal.privacy.title')}
-            </Link>
-          ),
-        })}
-      </p>
     </section>
   );
 }
