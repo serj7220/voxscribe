@@ -1,5 +1,7 @@
 import type { Quota } from '@voxscribe/shared';
 
+import { t } from '../../i18n/t';
+
 /** Minutes the way the server rounds them: at most one decimal, "8" rather than "8.0". */
 export function formatMinutes(minutes: number): string {
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(minutes);
@@ -22,5 +24,8 @@ export function describeQuota(quota: Quota): string | undefined {
   if (quota.dailyLimitMin === null || quota.remainingTodayMin === null) {
     return undefined;
   }
-  return `Today: ${formatMinutes(quota.remainingTodayMin)} of ${formatMinutes(quota.dailyLimitMin)} min left`;
+  return t('quota.today', {
+    remaining: formatMinutes(quota.remainingTodayMin),
+    limit: formatMinutes(quota.dailyLimitMin),
+  });
 }

@@ -129,6 +129,7 @@ const app = createApp({
   adminStats: createAdminStats({ reader: auditReader, audit, quota }),
   trustProxy: env.TRUST_PROXY,
   maxMediaDurationSec: env.MAX_MEDIA_DURATION_SEC,
+  auditRetentionMonths: env.AUDIT_RETENTION_MONTHS,
   tempDir: env.TEMP_DIR,
 });
 

@@ -2,6 +2,7 @@ import { type Language, SUPPORTED_LANGUAGES } from '@voxscribe/shared';
 import { type ComponentProps, useId } from 'react';
 
 import { fieldClass, labelClass } from '../../components/ui/field';
+import { t } from '../../i18n/t';
 
 /** "Deutsch — German"; just "English" where both names are the same. */
 function optionLabel({ name, nativeName }: Language): string {
@@ -37,7 +38,7 @@ export function LanguageSelect({
         className={fieldClass}
         {...selectProps}
       >
-        {includeAuto && <option value="auto">Detect automatically</option>}
+        {includeAuto && <option value="auto">{t('language.auto')}</option>}
         {SUPPORTED_LANGUAGES.map((language) => (
           <option key={language.code} value={language.code}>
             {optionLabel(language)}

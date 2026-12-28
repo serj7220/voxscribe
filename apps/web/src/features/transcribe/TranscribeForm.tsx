@@ -14,7 +14,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '../../components/ui/Button';
 import { labelClass } from '../../components/ui/field';
-import { t } from '../../i18n/t';
+import { type PlainMessageKey, t } from '../../i18n/t';
 import { getDefaultTargetLang } from './defaultTargetLang';
 import { FileDropzone } from './FileDropzone';
 import {
@@ -34,10 +34,10 @@ const ACCEPT = [
 ].join(',');
 const MAX_FILE_MB = Math.floor(MAX_CLIENT_VIDEO_BYTES / (1024 * 1024));
 
-const submitLabel: Record<OutputMode, string> = {
-  transcript: 'Transcribe',
-  translation: 'Translate',
-  summary: 'Summarize',
+const submitLabel: Record<OutputMode, PlainMessageKey> = {
+  transcript: 'form.submit.transcript',
+  translation: 'form.submit.translation',
+  summary: 'form.submit.summary',
 };
 
 export interface TranscribeFormProps {
@@ -138,7 +138,7 @@ export function TranscribeForm({
           )}
           {isCheckingFile && !errors.file && (
             <p id={fileCheckingId} className="text-sm text-fg-subtle">
-              Checking the file…
+              {t('form.checkingFile')}
             </p>
           )}
         </div>
@@ -147,7 +147,7 @@ export function TranscribeForm({
 
         <div className="flex flex-col gap-4 sm:flex-row">
           <LanguageSelect
-            label="Spoken language"
+            label={t('form.sourceLang')}
             includeAuto
             {...register('sourceLang', { deps: ['targetLang'] })}
           />
@@ -155,7 +155,7 @@ export function TranscribeForm({
               (the schema drops it on submit), so switching modes back and forth keeps the choice. */}
           {mode !== 'transcript' && (
             <LanguageSelect
-              label={mode === 'summary' ? 'Summary language' : 'Translate into'}
+              label={mode === 'summary' ? t('form.summaryLang') : t('form.translateInto')}
               error={errors.targetLang?.message}
               {...register('targetLang')}
             />
@@ -170,7 +170,7 @@ export function TranscribeForm({
           }
           className="self-start px-5"
         >
-          {submitLabel[mode]}
+          {t(submitLabel[mode])}
         </Button>
       </fieldset>
     </form>

@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router';
 
 import { useLogoutMutation } from '../../api/auth';
 import { buttonClass } from '../../components/ui/Button';
+import { t } from '../../i18n/t';
 import { leaveApp } from './leave-app';
 
 export interface SignOutButtonProps {
@@ -15,7 +16,7 @@ export interface SignOutButtonProps {
  * (dev login). Without the IdP step the next "Sign in" would reuse the IdP session silently,
  * and "Sign in with another account" couldn't work.
  */
-export function SignOutButton({ label = 'Sign out', className }: SignOutButtonProps) {
+export function SignOutButton({ label = t('auth.signOut'), className }: SignOutButtonProps) {
   const logout = useLogoutMutation();
   const navigate = useNavigate();
 
@@ -43,7 +44,7 @@ export function SignOutButton({ label = 'Sign out', className }: SignOutButtonPr
       </button>
       {logout.isError && (
         <span role="alert" className="text-sm text-danger-fg">
-          Could not sign out. Please try again.
+          {t('auth.signOutFailed')}
         </span>
       )}
     </>

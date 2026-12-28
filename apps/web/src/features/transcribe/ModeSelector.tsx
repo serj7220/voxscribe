@@ -3,11 +3,17 @@ import { useId } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
 import { labelClass } from '../../components/ui/field';
+import { type PlainMessageKey, t } from '../../i18n/t';
 
-const MODES: readonly { value: OutputMode; label: string; description: string }[] = [
-  { value: 'transcript', label: 'Transcript', description: 'The text in the spoken language' },
-  { value: 'translation', label: 'Translation', description: 'The full text in another language' },
-  { value: 'summary', label: 'Summary', description: 'Key points in the language you choose' },
+/** Catalogue keys, not texts: looked up at render, so a later locale switch is picked up. */
+const MODES: readonly {
+  value: OutputMode;
+  label: PlainMessageKey;
+  description: PlainMessageKey;
+}[] = [
+  { value: 'transcript', label: 'mode.transcript', description: 'mode.transcript.description' },
+  { value: 'translation', label: 'mode.translation', description: 'mode.translation.description' },
+  { value: 'summary', label: 'mode.summary', description: 'mode.summary.description' },
 ];
 
 export interface ModeSelectorProps {
@@ -21,7 +27,7 @@ export function ModeSelector({ registration }: ModeSelectorProps) {
 
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className={`mb-1 ${labelClass}`}>What do you need?</legend>
+      <legend className={`mb-1 ${labelClass}`}>{t('mode.legend')}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {MODES.map(({ value, label, description }) => {
           const id = `${idPrefix}-${value}`;
@@ -33,8 +39,8 @@ export function ModeSelector({ registration }: ModeSelectorProps) {
             >
               <input id={id} type="radio" value={value} className="mt-1" {...registration} />
               <span className="flex flex-col">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-xs text-fg-subtle">{description}</span>
+                <span className="text-sm font-medium">{t(label)}</span>
+                <span className="text-xs text-fg-subtle">{t(description)}</span>
               </span>
             </label>
           );

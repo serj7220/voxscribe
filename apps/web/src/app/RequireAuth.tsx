@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMeQuery } from '../api/auth';
 import { Button } from '../components/ui/Button';
 import { getLoginPath } from '../features/auth/return-to';
+import { t } from '../i18n/t';
 import { NotAllowedPage } from '../pages/NotAllowedPage';
 
 /**
@@ -33,15 +34,15 @@ export function RequireAuth() {
         role="alert"
         className="mx-auto flex max-w-md flex-col items-center gap-4 text-center"
       >
-        <p className="text-fg-muted">Could not check whether you are signed in.</p>
-        <Button onClick={() => void me.refetch()}>Try again</Button>
+        <p className="text-fg-muted">{t('auth.checkFailed')}</p>
+        <Button onClick={() => void me.refetch()}>{t('error.tryAgain')}</Button>
       </section>
     );
   }
 
   return (
     <p role="status" className="text-center text-fg-subtle">
-      Loading…
+      {t('common.loading')}
     </p>
   );
 }

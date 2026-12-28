@@ -1,4 +1,8 @@
-import { MAX_MEDIA_DURATION_SEC, MAX_SERVER_UPLOAD_BYTES } from '@voxscribe/shared';
+import {
+  DEFAULT_AUDIT_RETENTION_MONTHS,
+  MAX_MEDIA_DURATION_SEC,
+  MAX_SERVER_UPLOAD_BYTES,
+} from '@voxscribe/shared';
 import express, { type Express, type Request, type Response } from 'express';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -67,6 +71,8 @@ export interface AppOptions {
   trustProxy?: boolean | number | string;
   /** `MAX_MEDIA_DURATION_SEC`, reported by `GET /api/config` (the jobs enforce it themselves). */
   maxMediaDurationSec?: number;
+  /** `AUDIT_RETENTION_MONTHS`, reported by `GET /api/config` for the privacy page. */
+  auditRetentionMonths?: number;
   /** Upload size limit of `POST /api/jobs`; tests lower it to check the 413 path. */
   maxUploadBytes?: number;
   /** Parent of the per-job temp dirs (`TEMP_DIR`). */
@@ -91,6 +97,7 @@ export function createApp({
   rateLimits,
   trustProxy = false,
   maxMediaDurationSec = MAX_MEDIA_DURATION_SEC,
+  auditRetentionMonths = DEFAULT_AUDIT_RETENTION_MONTHS,
   maxUploadBytes = MAX_SERVER_UPLOAD_BYTES,
   tempDir,
   sseHeartbeatMs,
@@ -126,7 +133,7 @@ export function createApp({
   app.use('/api', loadUser(auth.sessions, auth.access));
 
   app.use('/api', createHealthRouter({ version, commit }));
-  app.use('/api', createConfigRouter({ maxMediaDurationSec }));
+  app.use('/api', createConfigRouter({ maxMediaDurationSec, auditRetentionMonths }));
   app.use(
     '/api',
     createAuthRouter({

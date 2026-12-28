@@ -7,6 +7,7 @@ import { useDevLoginMutation } from '../../api/auth';
 import { ApiRequestError } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { fieldClass, labelClass } from '../../components/ui/field';
+import { t } from '../../i18n/t';
 import { getMessageForCode } from '../transcribe/errorMessages';
 
 /**
@@ -40,11 +41,11 @@ export function DevLoginForm() {
       noValidate
       className="flex flex-col gap-3 rounded-control border border-dashed border-warning-border bg-warning-subtle p-4 text-left"
     >
-      <p className="text-sm font-medium text-warning-fg">Dev login — local development only</p>
+      <p className="text-sm font-medium text-warning-fg">{t('devLogin.title')}</p>
       <fieldset disabled={devLogin.isPending} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor={emailId} className={labelClass}>
-            Email
+            {t('devLogin.email')}
           </label>
           <input
             id={emailId}
@@ -54,11 +55,11 @@ export function DevLoginForm() {
             className={fieldClass}
             {...register('email')}
           />
-          {errors.email && <p className="text-sm text-danger-fg">Enter a valid email.</p>}
+          {errors.email && <p className="text-sm text-danger-fg">{t('devLogin.emailInvalid')}</p>}
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={nameId} className={labelClass}>
-            Name
+            {t('devLogin.name')}
           </label>
           <input
             id={nameId}
@@ -68,10 +69,10 @@ export function DevLoginForm() {
             className={fieldClass}
             {...register('name')}
           />
-          {errors.name && <p className="text-sm text-danger-fg">Enter a name.</p>}
+          {errors.name && <p className="text-sm text-danger-fg">{t('devLogin.nameMissing')}</p>}
         </div>
         <Button type="submit" variant="primary" className="self-start">
-          Sign in
+          {t('devLogin.submit')}
         </Button>
       </fieldset>
       {failure !== undefined && (

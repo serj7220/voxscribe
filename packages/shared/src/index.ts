@@ -1,3 +1,4 @@
+export * from './constants/audit';
 export * from './constants/media';
 export * from './languages';
 export * from './schemas/access-request';

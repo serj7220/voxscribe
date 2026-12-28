@@ -2,6 +2,7 @@
   "name": "@voxscribe/web",
   "version": "0.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "VoxScribe single-page app.",
   "type": "module",
   "scripts": {

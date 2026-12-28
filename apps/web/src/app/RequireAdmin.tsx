@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 
 import { useMeQuery } from '../api/auth';
+import { t } from '../i18n/t';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 /**
@@ -25,7 +26,7 @@ export function RequireAdmin() {
     <Suspense
       fallback={
         <p role="status" className="text-center text-fg-subtle">
-          Loading…
+          {t('common.loading')}
         </p>
       }
     >

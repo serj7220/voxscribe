@@ -13,6 +13,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import { fieldClass, labelClass } from '../../components/ui/field';
+import { t } from '../../i18n/t';
 import { formatDateTime } from '../../lib/format';
 import { getAdminErrorMessage } from './format';
 
@@ -21,7 +22,7 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1);
 function SourceBadge({ source }: { source: AccessEntry['source'] }) {
   return (
     <Badge tone={source === 'env' ? 'neutral' : 'accent'}>
-      {source === 'env' ? 'config' : 'admin'}
+      {source === 'env' ? t('admin.access.source.env') : t('admin.access.source.admin')}
     </Badge>
   );
 }
@@ -54,21 +55,21 @@ function AddEmailForm() {
       }
     >
       <label htmlFor={emailId} className={labelClass}>
-        Allow an email
+        {t('admin.access.addLabel')}
       </label>
       <div className="flex flex-wrap gap-2">
         <input
           id={emailId}
           type="email"
           autoComplete="off"
-          placeholder="name@example.com"
+          placeholder={t('admin.access.addPlaceholder')}
           aria-invalid={errors.email ? true : undefined}
           aria-describedby={errors.email ? `${emailId}-error` : undefined}
           className={cx(fieldClass, 'min-w-0 flex-1')}
           {...register('email')}
         />
         <Button type="submit" variant="primary" disabled={allow.isPending}>
-          Allow
+          {t('admin.access.add')}
         </Button>
       </div>
       {errors.email && (
@@ -83,7 +84,7 @@ function AddEmailForm() {
       )}
       {added && (
         <p role="status" className="text-sm text-success-fg">
-          {added} can use VoxScribe now — no sign-in again needed.
+          {t('admin.access.added', { email: added })}
         </p>
       )}
     </form>
@@ -104,7 +105,10 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
         </div>
         {entry.source === 'admin' && (
           <span className="text-xs text-fg-subtle">
-            Added {formatDateTime(entry.addedAt)} by {entry.addedBy}
+            {t('admin.access.addedBy', {
+              date: formatDateTime(entry.addedAt),
+              email: entry.addedBy,
+            })}
           </span>
         )}
       </div>
@@ -113,9 +117,9 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
         (confirming ? (
           <div className="flex flex-col gap-2 sm:items-end">
             <p className="text-sm text-fg-muted">
-              Remove {entry.email}?
+              {t('admin.access.removeQuestion', { email: entry.email })}
               {staysByDomain &&
-                ` They stay allowed through the domain ${domainOf(entry.email)} in the config.`}
+                ` ${t('admin.access.staysByDomain', { domain: domainOf(entry.email) })}`}
             </p>
             <div className="flex gap-2">
               <Button
@@ -126,7 +130,7 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
                   revoke.mutate(entry.email);
                 }}
               >
-                Confirm removal
+                {t('admin.access.confirmRemove')}
               </Button>
               <Button
                 size="sm"
@@ -135,7 +139,7 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
                   revoke.reset();
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
             {revoke.isError && (
@@ -147,12 +151,12 @@ function EntryRow({ entry, domains }: { entry: AccessEntry; domains: readonly st
         ) : (
           <Button
             size="sm"
-            aria-label={`Remove ${entry.email}`}
+            aria-label={t('admin.access.removeLabel', { email: entry.email })}
             onClick={() => {
               setConfirming(true);
             }}
           >
-            Remove
+            {t('admin.access.remove')}
           </Button>
         ))}
     </li>
@@ -169,7 +173,7 @@ export function AccessSection() {
   return (
     <section aria-labelledby="admin-access" className="flex flex-col gap-4">
       <h2 id="admin-access" className="text-xl font-semibold">
-        Access
+        {t('admin.access.title')}
       </h2>
       <AddEmailForm />
       {access.isError ? (
@@ -178,15 +182,15 @@ export function AccessSection() {
         </p>
       ) : !access.data ? (
         <p role="status" className="text-fg-subtle">
-          Loading access…
+          {t('admin.access.loading')}
         </p>
       ) : (
         <>
           {access.data.entries.length === 0 ? (
-            <p className="text-fg-subtle">No emails are allowed one by one.</p>
+            <p className="text-fg-subtle">{t('admin.access.empty')}</p>
           ) : (
             <ul
-              aria-label="Allowed emails"
+              aria-label={t('admin.access.listLabel')}
               className="divide-y divide-border rounded-card border border-border bg-surface px-4"
             >
               {access.data.entries.map((entry) => (
@@ -196,11 +200,15 @@ export function AccessSection() {
           )}
           <dl className="grid gap-2 text-sm text-fg-muted sm:grid-cols-2">
             <div>
-              <dt className="font-medium text-fg-muted">Allowed domains (config)</dt>
-              <dd>{access.data.domains.length > 0 ? access.data.domains.join(', ') : 'none'}</dd>
+              <dt className="font-medium text-fg-muted">{t('admin.access.domains')}</dt>
+              <dd>
+                {access.data.domains.length > 0
+                  ? access.data.domains.join(', ')
+                  : t('admin.access.noDomains')}
+              </dd>
             </div>
             <div>
-              <dt className="font-medium text-fg-muted">Admins (config only)</dt>
+              <dt className="font-medium text-fg-muted">{t('admin.access.admins')}</dt>
               <dd>{access.data.admins.join(', ')}</dd>
             </div>
           </dl>

@@ -21,7 +21,7 @@ export function installFakeApi(routes: FakeRoutes) {
         uptimeSec: 1,
         timestamp: '2026-10-17T10:00:00.000Z',
       }),
-    'GET /api/config': () => Response.json({ maxMediaDurationSec: 3600 }),
+    'GET /api/config': () => Response.json({ maxMediaDurationSec: 3600, auditRetentionMonths: 12 }),
     ...routes,
   };
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

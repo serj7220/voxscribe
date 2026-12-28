@@ -42,7 +42,7 @@ const plentyOfMinutes: Quota = {
  * always is one.
  */
 function renderTranscribePage({
-  config = { maxMediaDurationSec: 3600 },
+  config = { maxMediaDurationSec: 3600, auditRetentionMonths: 12 },
   quota = plentyOfMinutes,
   history = createHistoryStore(),
 }: { config?: ConfigResponse | 'fetch'; quota?: Quota; history?: HistoryStore } = {}) {
@@ -203,7 +203,7 @@ describe('TranscribePage — form checks', () => {
 
   it('applies the server’s lower duration limit and names it', async () => {
     probeMock.mockResolvedValue(125);
-    renderTranscribePage({ config: { maxMediaDurationSec: 60 } });
+    renderTranscribePage({ config: { maxMediaDurationSec: 60, auditRetentionMonths: 12 } });
 
     chooseFile(mp3());
 
@@ -235,7 +235,7 @@ describe('TranscribePage — form checks', () => {
     expect(submitButton().disabled).toBe(true);
 
     act(() => {
-      answer(Response.json({ maxMediaDurationSec: 60 }));
+      answer(Response.json({ maxMediaDurationSec: 60, auditRetentionMonths: 12 }));
     });
 
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -599,7 +599,7 @@ describe('TranscribePage — errors', () => {
 
   it('names the server’s own limit when it refuses a recording as too long', async () => {
     probeMock.mockResolvedValue(undefined);
-    renderTranscribePage({ config: { maxMediaDurationSec: 1800 } });
+    renderTranscribePage({ config: { maxMediaDurationSec: 1800, auditRetentionMonths: 12 } });
     const source = await acceptUpload(await submit());
 
     emit(

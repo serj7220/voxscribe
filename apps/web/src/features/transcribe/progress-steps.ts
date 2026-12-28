@@ -1,5 +1,6 @@
 import type { JobSnapshot } from '@voxscribe/shared';
 
+import { type PlainMessageKey, t } from '../../i18n/t';
 import type { ClientPhase, RunInfo } from './useTranscribeJob';
 
 export type StepId =
@@ -20,15 +21,15 @@ export interface ProgressStep {
   detail?: string;
 }
 
-const labels: Record<StepId, string> = {
-  preparing: 'Preparing',
-  'browser-extract': 'Extracting audio',
-  upload: 'Uploading',
-  'server-extract': 'Extracting audio on the server',
-  transcribing: 'Transcribing',
-  translating: 'Translating',
-  summarizing: 'Summarizing',
-  done: 'Done',
+const labels: Record<StepId, PlainMessageKey> = {
+  preparing: 'progress.step.preparing',
+  'browser-extract': 'progress.step.browserExtract',
+  upload: 'progress.step.upload',
+  'server-extract': 'progress.step.serverExtract',
+  transcribing: 'progress.step.transcribing',
+  translating: 'progress.step.translating',
+  summarizing: 'progress.step.summarizing',
+  done: 'progress.step.done',
 };
 
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -78,7 +79,7 @@ export function buildProgressSteps(
     const state = id === 'done' && current === 'done' ? 'done' : stateOf(index, currentIndex);
     return {
       id,
-      label: labels[id],
+      label: t(labels[id]),
       state,
       ...(state === 'active' && detail !== undefined && { detail }),
     };
@@ -123,7 +124,7 @@ function currentStep(
   // The job exists. Until its first stage it waits (in the queue, or for ffprobe).
   const firstServerStep = ids[ids.indexOf('upload') + 1] ?? 'transcribing';
   if (!job || job.status === 'pending') {
-    return { current: firstServerStep, detail: 'waiting in queue' };
+    return { current: firstServerStep, detail: t('progress.waiting') };
   }
   if (job.status === 'completed') {
     return { current: 'done' };

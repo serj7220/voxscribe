@@ -15,7 +15,7 @@ import {
   UploadIcon,
   WaveformIcon,
 } from '../../components/ui/icons';
-import { t } from '../../i18n/t';
+import { type PlainMessageKey, t } from '../../i18n/t';
 import { formatDuration } from '../../lib/format';
 import type { ProgressStep, StepId } from './progress-steps';
 
@@ -28,10 +28,10 @@ export interface ProgressStepperProps {
   onCancel: () => void;
 }
 
-const stateText: Record<ProgressStep['state'], string> = {
-  done: '(done)',
-  active: '(in progress)',
-  pending: '(not started)',
+const stateText: Record<ProgressStep['state'], PlainMessageKey> = {
+  done: 'progress.state.done',
+  active: 'progress.state.active',
+  pending: 'progress.state.pending',
 };
 
 const stepIcons: Record<StepId, ComponentType<IconProps>> = {
@@ -123,7 +123,7 @@ export function ProgressStepper({ steps, startedAt, running, onCancel }: Progres
               <span className="text-fg-subtle tabular-nums">{step.detail}</span>
             )}
             {/* The icons are decorative; the state is spelled out for screen readers. */}
-            <span className="sr-only">{stateText[step.state]}</span>
+            <span className="sr-only">{t(stateText[step.state])}</span>
           </li>
         ))}
       </ol>

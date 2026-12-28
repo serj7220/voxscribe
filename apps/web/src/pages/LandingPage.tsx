@@ -8,6 +8,8 @@ import { Link } from 'react-router';
 import { useMaxDurationSec } from '../api/config';
 import { buttonClass } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { legalLinkClass } from '../features/legal/legal';
+import { tRich } from '../i18n/rich';
 import { t } from '../i18n/t';
 
 const STEPS = [
@@ -73,6 +75,20 @@ export function LandingPage() {
         </h2>
         <p className="text-fg-muted">{t('landing.languagesText', { languages })}</p>
         <p className="text-fg-muted">{t('landing.privacy')}</p>
+        <p className="text-fg-muted">
+          {tRich('landing.legal', {
+            privacy: (
+              <Link to="/privacy" className={legalLinkClass}>
+                {t('legal.privacy.title')}
+              </Link>
+            ),
+            terms: (
+              <Link to="/terms" className={legalLinkClass}>
+                {t('legal.terms.title')}
+              </Link>
+            ),
+          })}
+        </p>
       </section>
     </div>
   );
