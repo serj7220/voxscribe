@@ -38,7 +38,10 @@ export function UserMenu() {
         </span>
         {quotaLine !== undefined && <span className="text-fg-muted">{quotaLine}</span>}
       </div>
-      <SignOutButton />
+      {/* On a phone the account has a row of its own: sign-out goes to its end. */}
+      <div className="ml-auto flex items-center gap-2 sm:ml-0">
+        <SignOutButton />
+      </div>
     </div>
   );
 }

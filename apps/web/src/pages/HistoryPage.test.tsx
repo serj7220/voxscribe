@@ -13,6 +13,7 @@ import {
   HistoryUnavailableError,
 } from '../features/history/history-store';
 import { HistoryStoreContext } from '../features/history/useHistory';
+import { expectNoAxeViolations } from '../test/axe';
 import { ada, installFakeApi } from '../test/fake-api';
 
 const translation: TranscribeResponse = {
@@ -185,5 +186,41 @@ describe('HistoryEntryPage', () => {
     renderApp('/history/gone');
 
     expect(await screen.findByText('This result is no longer in your history.')).toBeDefined();
+  });
+});
+
+describe('HistoryPage — accessibility', () => {
+  it('the list has no axe violations', async () => {
+    await seed();
+    renderApp('/history');
+
+    await list();
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('the empty history has no axe violations', async () => {
+    renderApp('/history');
+
+    await screen.findByText(/Nothing here yet/);
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('the open confirmation dialog has no axe violations', async () => {
+    await seed();
+    renderApp('/history');
+    await list();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    await expectNoAxeViolations(screen.getByRole('dialog', { name: 'Clear the history?' }), {
+      landmarks: false,
+    });
+  });
+
+  it('a saved entry with its summary has no axe violations', async () => {
+    await seed();
+    renderApp('/history/newer');
+
+    await screen.findByText('Guten Morgen', { exact: false });
+    await expectNoAxeViolations(document.body);
   });
 });

@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from './cx';
 
@@ -11,7 +11,7 @@ const toneClass: Record<AlertTone, string> = {
   info: 'border-border bg-subtle text-fg',
 };
 
-export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+export interface AlertProps extends Omit<ComponentProps<'div'>, 'title'> {
   tone: AlertTone;
   title?: ReactNode;
 }

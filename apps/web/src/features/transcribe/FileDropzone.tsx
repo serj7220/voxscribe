@@ -121,7 +121,7 @@ export function FileDropzone({
       })}
       className={cx(
         'rounded-card border-2 border-dashed p-5 transition-colors motion-reduce:transition-none',
-        isDragActive ? 'border-accent bg-accent-subtle' : 'border-border-strong bg-surface',
+        isDragActive ? 'border-accent bg-accent-subtle' : 'border-border-input bg-surface',
         invalid && !isDragActive && 'border-danger',
         disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
       )}

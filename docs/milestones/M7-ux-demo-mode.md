@@ -346,6 +346,38 @@ name inside a prompt's "Target language" line); and the language-detection test 
   values in the admin jobs table are data (like error codes), not translated.
 - `CopyButton` / `DownloadButtons` take the mode (`what: OutputMode`) instead of an English noun.
 
+## Agreed changes (2026-12-28, Phase 7)
+
+- **axe-core with an own helper** (`src/test/axe.ts` `expectNoAxeViolations`) instead of `vitest-axe` (stable 0.1.0
+  from 2022, 1.0 stuck at a pre-release) or `jest-axe` (built for Jest). `axe-core` ^4.14.1 is a dev dependency
+  (MPL-2.0, never in the bundle). `color-contrast` is off in jsdom (no layout) — `theme/tokens.test.ts` covers it.
+- **`@testing-library/user-event`** ^14.6.15 for the keyboard tests: `user.tab()` follows the real tab order,
+  `fireEvent` can't move the focus.
+- **`--vx-border-input`** (slate-500, both themes, ≥ 3:1 against canvas and surface — checked in `tokens.test`)
+  for inputs, selects, the mode cards and the drop zone; secondary buttons keep `border-strong` (their label
+  identifies them).
+- **Header on a phone: three tidy rows** — [logo … theme (+ "Sign in" for visitors)], [sections], [account with
+  sign-out at the end] — by CSS `order` only; one row from `sm`. Two rows don't fit an admin at 360 px (logo,
+  theme, avatar and "Sign out" need ~360 px of 328), and the alternatives moved things out of the header.
+
+## Phase 7 notes (as built)
+
+- **axe on every page and the states that matter**, in each page's own test file: landing, demo list and a demo
+  result, "Page not found", the admin's full shell, privacy, terms, sign-in (IdP + dev login), "No access yet"
+  (form and sent), history (list, empty, the open dialog, an entry with its summary), admin (every section filled),
+  Transcribe (empty, file chosen, running job, translation result, error notice). No violations were found; the
+  helper's own test proves it does fail (`button-name`, `label`, `region`).
+- **Focus:** a failed job used to leave the focus on `body` (the form is disabled while the job runs) — the error
+  notice now takes it (`tabIndex={-1}`), "Try again" is the next stop. A skip link ("Skip to content") is the first
+  stop of Tab; `main` takes the focus for it.
+- **Keyboard-only tests** (`TranscribePage — keyboard only`): Tab to "Choose a file", the file (user.upload stands in
+  for the OS dialog), the mode by arrow key, the language, submit with Enter, the focus on the result, "Copy" next;
+  and the failure path to "Try again".
+- **Checked in a real browser at 360 px** (Playwright, dev server with fake providers): no horizontal scroll on
+  Transcribe, History, Admin, demos, privacy, terms, "Page not found"; admin tables scroll inside their container.
+  Reduced motion was already covered (`motion-reduce:` on every animation and transition).
+- `Alert` takes `ComponentProps<'div'>` (so a `ref`).
+
 ---
 
 ## Definition of Done
@@ -372,10 +404,11 @@ _(Claude Code: add ideas here instead of implementing them.)_
 - Locales (e.g. Ukrainian) via the message catalogue.
 - M9: pass `VITE_REPO_URL` to the web image build (`ARG` in `apps/web/Dockerfile` + `build-args` in
   `deploy.yml`) when the repository goes public — without it the footer has no GitHub link.
-- Phase 7: input and select borders (`border-strong`) are below 3:1 against the surface (WCAG 1.4.11 for
-  component boundaries) — decide whether to darken them; the header wraps into two rows at 360 px — check.
-- Phase 7: the row stepper has up to six stages in a 672 px column — "Extracting audio on the server" wraps to
-  three lines; check at `sm`–`md` widths and shorten the label if it looks crowded.
+- ~~Phase 7: input and select borders below 3:1; the header at 360 px~~ — done in Phase 7.
+- The row stepper has up to six stages in a 672 px column — "Extracting audio on the server" wraps to three lines;
+  not seen yet in a browser (needs a running job with `?extraction=server` at `sm`–`md`), shorten if crowded.
+- a11y: a failed job's notice is announced by the live region and read again when it takes the focus — fine, but
+  drop one of the two if a screen reader user finds it noisy.
 - History: "Summarize" on a saved entry while its job still lives on the server (30 min) — not offered now; a
   summary made on the Transcribe page is kept with the entry.
 - History: Markdown downloads put the text in as it is — a transcript line starting with `#` or `-` renders as

@@ -35,7 +35,7 @@ export function ModeSelector({ registration }: ModeSelectorProps) {
             <label
               key={value}
               htmlFor={id}
-              className="flex cursor-pointer gap-2 rounded-control border border-border-strong bg-surface p-3 hover:bg-subtle has-checked:border-accent has-checked:ring-1 has-checked:ring-accent"
+              className="flex cursor-pointer gap-2 rounded-control border border-border-input bg-surface p-3 hover:bg-subtle has-checked:border-accent has-checked:ring-1 has-checked:ring-accent"
             >
               <input id={id} type="radio" value={value} className="mt-1" {...registration} />
               <span className="flex flex-col">

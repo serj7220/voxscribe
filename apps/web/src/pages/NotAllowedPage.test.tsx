@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '../app/query-client';
 import { routes } from '../app/router';
+import { expectNoAxeViolations } from '../test/axe';
 import { ada, calledRoutes, eve, type FakeRoutes, installFakeApi } from '../test/fake-api';
 
 const REQUESTED_AT = '2026-12-13T09:00:00.000Z';
@@ -142,5 +143,19 @@ describe('demo banner', () => {
     renderApp('/demo');
 
     expect(await screen.findByRole('link', { name: 'Go to Transcribe' })).toBeDefined();
+  });
+});
+
+describe('NotAllowedPage — accessibility', () => {
+  it.each([
+    ['the request form', none],
+    ['a sent request', sent],
+  ])('%s has no axe violations', async (_state, mine) => {
+    installApi({ 'GET /api/access-requests/mine': json(mine) });
+    renderApp();
+
+    await screen.findByRole('heading', { name: 'No access yet', level: 1 });
+    await screen.findByRole('button', { name: mine.request ? 'Check again' : 'Request access' });
+    await expectNoAxeViolations(document.body);
   });
 });

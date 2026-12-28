@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type {
   ConfigResponse,
   JobEvent,
@@ -17,6 +18,7 @@ import { formatResetTime } from '../features/auth/quota';
 import { createHistoryStore, type HistoryStore } from '../features/history/history-store';
 import { HistoryStoreContext } from '../features/history/useHistory';
 import { probeDuration } from '../features/media/probe-duration';
+import { expectNoAxeViolations } from '../test/axe';
 import { FakeEventSource, FakeXhr, installNetworkFakes } from '../test/fakes';
 import { TranscribePage } from './TranscribePage';
 
@@ -71,7 +73,7 @@ function renderTranscribePage({
   );
 }
 
-/** Picks a file in the input — RTL's `fireEvent` is enough, no user-event dependency needed. */
+/** Picks a file in the input — `fireEvent` is enough here; the keyboard tests use user-event. */
 function chooseFile(file: File) {
   fireEvent.change(screen.getByLabelText(/audio or video file/i), { target: { files: [file] } });
 }
@@ -798,5 +800,179 @@ describe('TranscribePage — modes and languages', () => {
 
     expect(await screen.findByText('Hallo, Welt.')).toBeDefined();
     expect(screen.getByText('Hello, world.')).toBeDefined();
+  });
+});
+
+// The page on its own, without the site shell: `landmarks: false` (the shell has its own tests).
+describe('TranscribePage — accessibility', () => {
+  const check = () => expectNoAxeViolations(document.body, { landmarks: false });
+
+  it('the empty form has no axe violations', async () => {
+    renderTranscribePage();
+
+    await check();
+  });
+
+  it('a chosen file with its preview has no axe violations', async () => {
+    renderTranscribePage();
+    chooseMode('Summary');
+    chooseFile(mp3());
+    await waitForSubmitEnabled();
+
+    await check();
+  });
+
+  it('a running job with its stepper has no axe violations', async () => {
+    renderTranscribePage();
+    const source = await acceptUpload(await submit());
+    emit(source, { type: 'snapshot', job: pending }, { type: 'stage', stage: 'transcribing' });
+
+    expect(cancelButton()).toBeDefined();
+    await check();
+  });
+
+  it('a translation result has no axe violations', async () => {
+    renderTranscribePage();
+    chooseMode('Translation');
+    selectLanguage('Translate into', 'de');
+    const source = await acceptUpload(await submit());
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      {
+        type: 'completed',
+        result: {
+          mode: 'translation',
+          sourceLang: 'en',
+          targetLang: 'de',
+          transcript: 'Hello, world.',
+          output: 'Hallo, Welt.',
+          models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
+          usage: { llmInputTokens: 50, llmOutputTokens: 10 },
+          processingMs: 2000,
+        },
+      },
+    );
+
+    await screen.findByText('Hallo, Welt.');
+    await check();
+  });
+
+  it('an error notice has no axe violations', async () => {
+    renderTranscribePage();
+    const source = await acceptUpload(await submit());
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      { type: 'failed', error: { code: 'UPSTREAM_ERROR', message: 'Upstream.' } },
+    );
+
+    await screen.findAllByText(/transcription service is having trouble/);
+    await check();
+  });
+});
+
+/**
+ * The main flow with the keyboard only: user-event moves the focus with Tab the way a browser
+ * does (`fireEvent` can't), so these fail if a control drops out of the tab order or the focus
+ * gets lost. Choosing the file itself is the OS dialog — `user.upload` stands in for it.
+ */
+describe('TranscribePage — keyboard only', () => {
+  /** Tabs forward until the element named `name` has the focus — at most a dozen stops. */
+  async function tabTo(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+    for (let stop = 0; stop < 12; stop++) {
+      await user.tab();
+      const focused = document.activeElement;
+      // The name a user hears: an explicit label, the field's <label>, or the text.
+      const label =
+        focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement
+          ? focused.labels?.[0]?.textContent
+          : undefined;
+      const heard = focused?.getAttribute('aria-label') ?? label ?? focused?.textContent ?? '';
+      if (focused instanceof HTMLElement && name.test(heard)) {
+        return focused;
+      }
+    }
+    throw new Error(`Tab never reached ${String(name)}`);
+  }
+
+  it('chooses a file and a mode, submits, and lands on the result', async () => {
+    const user = userEvent.setup();
+    renderTranscribePage();
+
+    // The drop zone's button opens the file dialog; the dialog returns a file.
+    await tabTo(user, /^Choose a file$/);
+    await user.upload(screen.getByLabelText(/audio or video file/i), mp3());
+
+    // The mode is a radio group: Tab enters it, an arrow key moves the choice.
+    const transcript = await tabTo(user, /^Transcript/);
+    expect(transcript).toBe(screen.getByRole('radio', { name: /^Transcript/ }));
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Translation/ }).checked).toBe(
+      true,
+    );
+
+    const target = await tabTo(user, /^Translate into$/);
+    expect(target).toBe(screen.getByLabelText('Translate into'));
+    await user.selectOptions(target, 'de');
+
+    await waitForSubmitEnabled();
+    await tabTo(user, /^Translate$/);
+    await user.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(FakeXhr.instances).toHaveLength(1);
+    });
+    const source = await acceptUpload(FakeXhr.last());
+    emit(
+      source,
+      { type: 'snapshot', job: pending },
+      {
+        type: 'completed',
+        result: {
+          mode: 'translation',
+          sourceLang: 'en',
+          targetLang: 'de',
+          transcript: 'Hello, world.',
+          output: 'Hallo, Welt.',
+          models: { transcription: 'gpt-4o-transcribe', llm: 'claude-sonnet-5' },
+          usage: { llmInputTokens: 50, llmOutputTokens: 10 },
+          processingMs: 2000,
+        },
+      },
+    );
+
+    // The focus is on the result, and its actions come next.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: /^Translation · German/ }),
+      );
+    });
+    await tabTo(user, /^Copy translation$/);
+  });
+
+  it('lands on the error after a failure, with "Try again" as the next stop', async () => {
+    const user = userEvent.setup();
+    renderTranscribePage();
+    await tabTo(user, /^Choose a file$/);
+    await user.upload(screen.getByLabelText(/audio or video file/i), mp3());
+    await waitForSubmitEnabled();
+    await tabTo(user, /^Transcribe$/);
+    await user.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(FakeXhr.instances).toHaveLength(1);
+    });
+
+    act(() => {
+      FakeXhr.last().respond(502, '<html>Bad gateway</html>');
+    });
+
+    const notice = (await screen.findByText('VoxScribe is updating')).parentElement;
+    expect(document.activeElement).toBe(notice);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' }));
+    await user.keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(FakeXhr.instances).toHaveLength(2);
+    });
   });
 });

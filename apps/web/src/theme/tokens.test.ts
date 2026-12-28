@@ -53,6 +53,8 @@ const TEXT_PAIRS: readonly [foreground: string, backgrounds: readonly string[]][
 /** Non-text indicators need 3:1 against what is around them (WCAG 1.4.11). */
 const UI_PAIRS: readonly [foreground: string, backgrounds: readonly string[]][] = [
   ['focus', ['canvas', 'surface']],
+  // The edge of an input, a select, a mode card and the drop zone.
+  ['border-input', ['canvas', 'surface']],
 ];
 
 describe.each<Theme>(['light', 'dark'])('%s theme tokens', (theme) => {

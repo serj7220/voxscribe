@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { MeResponse, Quota } from '@voxscribe/shared';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_EXAMPLES } from '../demo/examples';
 import { leaveApp } from '../features/auth/leave-app';
 import { probeDuration } from '../features/media/probe-duration';
+import { expectNoAxeViolations } from '../test/axe';
 import { ada, admin, calledRoutes, eve, installFakeApi } from '../test/fake-api';
 import { FakeXhr, installNetworkFakes } from '../test/fakes';
 import { createQueryClient } from './query-client';
@@ -240,6 +242,22 @@ describe('site shell', () => {
     expect(within(footer).queryByRole('link', { name: 'Source on GitHub' })).toBeNull();
   });
 
+  it('starts the tab order with a link that skips to the page content', async () => {
+    const user = userEvent.setup();
+    installFakeApi({ 'GET /api/me': anonymous });
+    renderApp('/demo');
+    await screen.findByRole('heading', { name: 'Demo', level: 1 });
+
+    await user.tab();
+
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(document.activeElement).toBe(skip);
+    expect(skip.getAttribute('href')).toBe('#main');
+    // The target takes the focus, so the next Tab goes on from the content.
+    expect(screen.getByRole('main').id).toBe('main');
+    expect(screen.getByRole('main').tabIndex).toBe(-1);
+  });
+
   it('links the source code once the repository URL is configured', () => {
     vi.stubEnv('VITE_REPO_URL', 'https://github.com/example/voxscribe');
     installFakeApi({ 'GET /api/me': anonymous });
@@ -357,5 +375,43 @@ describe('an expired session', () => {
 
     await loginHeading();
     expect(location()).toBe('/login');
+  });
+});
+
+describe('accessibility', () => {
+  it.each([
+    ['the landing page', '/', 'Transcripts, translations and summaries of any recording'],
+    ['the demo list', '/demo', 'Demo'],
+    ['"Page not found"', '/nowhere', 'Page not found'],
+  ])('%s has no axe violations', async (_page, path, heading) => {
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp(path);
+
+    await screen.findByRole('heading', { name: heading, level: 1 });
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('a demo result has no axe violations', async () => {
+    const first = DEMO_EXAMPLES[0];
+    if (!first) {
+      throw new Error('No demo examples');
+    }
+    installFakeApi({ 'GET /api/me': anonymous });
+
+    renderApp(`/demo/${first.id}`);
+
+    await screen.findByRole('heading', { name: first.title, level: 1 });
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('the shell of an admin, with every section in the header, has no axe violations', async () => {
+    installFakeApi({ 'GET /api/me': signedIn({ user: admin, quota }) });
+
+    renderApp('/transcribe');
+
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    await within(nav).findByRole('link', { name: 'Admin' });
+    await expectNoAxeViolations(document.body);
   });
 });
